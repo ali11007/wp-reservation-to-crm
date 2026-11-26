@@ -7,6 +7,18 @@
 
 The Release 1 business scope, guided booking flow, local architecture, public plugin API boundary, and baseline security/performance/reliability controls are sufficiently specified for preliminary design. The specifications are **not implementation-ready** because the CRM contract and service catalog are missing. This is an intentional stop condition, not a design gap to be filled by assumptions.
 
+## CRM-independent preparation artifacts
+
+The following preparation artifacts refine only mock, plugin-owned, and planning behavior. They do not alter confirmed requirements, claim CRM capabilities, or remove any final-approval blocker:
+
+- `04-integrations/mock-crm-contract.md` — deterministic development/test-only adapter double, fixture behavior, and replacement checklist.
+- `03-architecture/rest-schema.md` — public plugin REST schemas through the adapter boundary; real CRM mapping remains excluded.
+- `02-functional/booking-ui-state-model.md` — testable UI states, recovery, navigation, and localization behavior.
+- `05-quality/testing-strategy.md` — mock-ready coverage and explicit sandbox-blocked contract tests.
+- `06-implementation/implementation-plan.md` and `06-implementation/tasks.md` — blocked-aware planning only; no production work is scheduled under the current gate.
+
+The final-approval and implementation blockers below remain unchanged.
+
 ## Completion-criteria assessment
 
 | Required review criterion | Assessment | Evidence / blocker |
