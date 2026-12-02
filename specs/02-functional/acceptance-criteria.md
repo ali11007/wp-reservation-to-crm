@@ -1,72 +1,20 @@
-# Acceptance Criteria and Traceability
+# Acceptance Criteria
 
-**Status:** Draft for Phase 3 review  
-**Last updated:** 2026-11-25
+**Last updated:** 2026-12-02
 
-## End-to-end acceptance scenarios
+| ID | Scenario | Expected outcome |
+| --- | --- | --- |
+| AC-001 | Guest selects active service, assigned doctor, enabled slot, valid first/last name/mobile/details, terms, CAPTCHA. | WordPress holds slot, resolves/creates Person, then creates Deal; non-empty Deal ID marks slot unavailable and shows “appointment booked.” |
+| AC-002 | Visitor chooses a service. | Only active assigned doctors appear. |
+| AC-003 | Two visitors select the same slot. | Only one valid ten-minute hold exists; the other cannot submit it. |
+| AC-004 | Hold expires, selection changes, or an admin disables the slot. | Submission requires a new available slot. |
+| AC-005 | Person lookup/create or Deal creation fails/has unknown result. | Slot is released, no success shown, retry is offered; later loss is reported clearly. |
+| AC-006 | Administrator changes global grid settings. | Warning is shown; booked slots remain; days with a booked slot lose remaining availability and other future days are cleared. |
+| AC-007 | Administrator deletes/deactivates doctor/service with future booked slots. | Warning is shown and action is allowed. |
+| AC-008 | Supported locale renders. | Correct calendar/direction/time display uses WordPress site timezone. |
+| AC-009 | Didar confirms Deal creation but WordPress cannot persist booked state. | Visitor sees booked; slot remains needs-review locked and admin cannot reopen it. |
+| AC-010 | Administrator edits calendar but does not save. | Navigation warns; visitors continue to see last saved availability. |
+| AC-011 | Two administrators save conflicting edits to the same doctor/calendar data. | Later stale save is rejected and requires reload. |
+| AC-012 | Integration is disabled/incomplete or a required fixed field map is missing. | Public shortcode shows localized unavailable message and creates no hold. |
 
-### AC-001: Eligible guest can submit a booking request
-
-Given a guest has opened the form in a supported language,  
-When they select a service, select a CRM-provided available slot, provide valid required data, pass eligibility validation, accept terms, and solve CAPTCHA,  
-Then the plugin sends one booking request to the CRM and displays success only if the CRM accepts it.
-
-**Traces to:** FR-001 through FR-025.
-
-The successful result may retain the entered values during the active browser view; immediate client-side clearing is not required.
-
-### AC-002: Service change invalidates a slot
-
-Given a guest selected a slot for Service A,  
-When they return and select Service B,  
-Then the prior slot is cleared and availability is fetched for Service B.
-
-**Traces to:** FR-010, FR-011.
-
-### AC-003: Ineligible visitor cannot submit
-
-Given a selected service is limited by age and/or gender,  
-When the visitor supplies an ineligible value,  
-Then the form prevents submission and explains the invalid field without calling the CRM to create a booking.
-
-**Traces to:** FR-015, FR-016.
-
-### AC-004: Availability failure is safe
-
-Given the CRM availability request fails,  
-When the visitor has selected a service,  
-Then the form displays no selectable substitute availability and provides an error/retry action.
-
-**Traces to:** FR-023.
-
-### AC-005: Concurrent slot loss is safe
-
-Given a visitor selects a displayed slot,  
-When the CRM rejects final submission because another booking took it,  
-Then the form does not show success and directs the visitor to choose another slot.
-
-**Traces to:** FR-024, FR-025.
-
-### AC-006: CRM submission outage is safe
-
-Given a valid completed form,  
-When the CRM cannot accept the booking request,  
-Then the visitor sees a retry-later/retry result, no appointment is queued in WordPress, and the incident is eligible for technical logging.
-
-**Traces to:** FR-026; BR-018.
-
-### AC-007: Localization and calendar rules apply
-
-Given Polylang supplies the active page language,  
-When the form renders,  
-Then Persian uses Jalali and Saturday-first weeks, while Arabic/English use Gregorian and Monday-first weeks; all times use 24-hour notation.
-
-**Traces to:** FR-007, FR-009, FR-028, FR-029.
-
-## Unverifiable until CRM discovery
-
-- Exact request/response payloads and response classifications.
-- Definition of CRM acceptance and status transitions.
-- CRM-provided booking reference behavior.
-- CRM booking horizon and week-query parameters.
-- CRM concurrency/reservation guarantees.
+Endpoint/request shapes are documented; clinic runtime IDs, custom-field map, sandbox-backed error/timeout behavior, and idempotency assertions remain blocked.

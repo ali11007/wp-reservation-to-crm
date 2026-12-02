@@ -1,56 +1,21 @@
 # Booking Rules
 
-**Status:** Confirmed rules plus explicitly open catalog data  
-**Phase:** 02 — Business Process Modeling  
-**Last updated:** 2026-11-25
+**Last updated:** 2026-12-02
 
-## Service and availability rules
-
-| ID | Rule |
-| --- | --- |
-| BRL-001 | Services are defined by a developer in code; clinic staff do not create or edit them through WordPress. |
-| BRL-002 | A service definition supports duration, scheduling availability, required patient fields, and eligibility rules. |
-| BRL-003 | A visitor chooses a service before the plugin requests availability. |
-| BRL-004 | Availability is supplied by the CRM and displayed in a weekly calendar-style interface. |
-| BRL-005 | WordPress must not calculate, cache as authoritative, or guess availability when the CRM cannot supply it. |
-| BRL-006 | A previously selected slot is cleared when the visitor changes service. |
-| BRL-007 | The requested slot is revalidated at submission. A slot lost to another booking is not bookable. |
-| BRL-007a | The calendar initially opens on the current clinic-local week and does not expose earlier weeks/dates. |
-| BRL-007b | Visitors may navigate forward between weekly calendar views. They may return only to a week previously visited in the current session. The CRM determines the available booking horizon. |
-| BRL-007c | Weekly calendar views start Saturday in Persian and Monday in Arabic and English. |
-| BRL-007d | Dates and times without CRM availability remain visible but disabled. |
-| BRL-007e | Appointment times are displayed in 24-hour format in every language. |
-
-## Patient-data and eligibility rules
-
-| ID | Rule |
-| --- | --- |
-| BRL-008 | Every service requires name, one mobile-number field, numeric age, and gender. |
-| BRL-009 | The gender field's globally allowed values are `Male` and `Female`. |
-| BRL-010 | A service may restrict gender eligibility. The form shows only genders eligible for the selected service; it does not preselect a sole allowed value. |
-| BRL-011 | A service may restrict age eligibility. The form prevents an age outside the selected service's configured range from being submitted. |
-| BRL-012 | Future service-specific fields are additive to the four base fields and remain an open catalog input. |
-| BRL-013 | Mobile numbers may be international. Release 1 uses a single input field; the precise validation standard remains to be decided. |
-
-## Submission rules
-
-| ID | Rule |
-| --- | --- |
-| BRL-014 | Booking is public and guest-based; no account or OTP verification is used. |
-| BRL-015 | The visitor must accept terms before submission. Terms are provided by plugin code, initially using placeholder text, and are opened by a form link/button. |
-| BRL-016 | The visitor must pass a plugin-generated localized arithmetic CAPTCHA before submission. |
-| BRL-017 | A successful-submission result is shown only after CRM acceptance. |
-| BRL-018 | If CRM availability or submission fails, the visitor receives an error/retry action. No booking is queued locally. |
-
-## Required service-catalog inputs
-
-For every Release 1 service, the project must provide:
-
-1. Stable internal identifier and localized display names.
-2. Duration.
-3. CRM mapping identifier(s), once the CRM contract is known.
-4. Required extra patient fields, if any.
-5. Age and gender eligibility rules, if any.
-6. Availability category/mapping required by the CRM.
-
-These inputs are prerequisites for final functional acceptance criteria and implementation.
+1. The service-to-doctor relationship is many-to-many and administered from the service editor.
+2. A doctor slot is shared across that doctor’s services, has capacity one, and is locally owned by WordPress.
+3. Slots are enabled manually in a per-doctor Jalali calendar grid formed from global 24-hour `HH:mm` start/end times and a 30–90 minute duration in 15-minute increments. End must be later than start and span divisible exactly by duration. Only today plus the next 29 dates may be configured/booked.
+4. The WordPress site timezone governs grid boundaries, holds, horizon, and displayed appointment time. Public UI renders every in-horizon grid time, with nonselectable state disabled; it does not reveal whether another visitor holds or booked it. Beyond-horizon dates are absent.
+5. Slot selection creates a server-side hold for ten minutes. One hold per browser/form context survives refresh. Explicit selection change/cancel releases it; tab close/crash/network loss expires it; deactivation/administrator disabling/global grid changes invalidate it.
+6. A held/available slot is always rechecked server-side before Deal creation.
+7. Successful Didar Deal creation makes the slot unavailable. WordPress retains no customer/booking record; past slots/statuses/holds/tombstones are removed after slot end time.
+8. A failed or ambiguous Didar operation releases the slot. This permits retry but may duplicate a Deal if Didar completed an unobserved request; no automatic replay is permitted unless a verified idempotency mechanism changes this rule.
+9. Global grid setting changes warn administrators. On days with any booked slot, remaining unbooked slots become unavailable. Future days with no booked slots are cleared for reconfiguration; booked slots remain unchanged.
+10. Doctors and services may be deleted/deactivated despite future bookings, with administrator impact warning and customer-notification responsibility. Deletion keeps only immutable deleted-name/booked-slot tombstones until scheduled-time cleanup.
+11. Terms are plain-text administrator settings per locale; terms/CAPTCHA are local controls. The form uses first/last name, E.164 mobile, whole-year age, gender, and configured label-only text fields. Customer/booking data is duplicated into mapped Deal custom fields; gender is Persian text.
+12. The Didar sequence is lookup by exact normalized mobile → reuse exactly one Person or create one → require non-empty Person `Response.Id` → create Deal → require non-empty Deal `Response.Id`. Multiple lookup results/failure/unknown outcome stop the sequence and release the slot. A duplicate-mobile create race permits one fresh lookup/reuse, never a Deal replay. The Deal title is `رزرو نوبت — {first name} {last name} — {Persian service} — {Jalali Persian-numeral YYYY/MM/DD HH:mm}`; date/time are separate Deal `TextBox` fields.
+13. One normalized mobile may book multiple future appointments. The administrator calendar distinguishes holds without customer data; the public UI shows all unavailable states only as disabled.
+14. A service-specific local text field is public only after a developer maps its stable key to a compatible non-deleted Deal custom field. The fixed customer/booking fields must also be mapped before booking enables. Integration settings cannot save/enable without base URL, API key, owner, pipeline, stage, and website source IDs; incomplete/disabled integration shows a localized unavailable message instead of the form.
+15. Calendar selections are draft-only until Save. Navigation warns before discard, and public availability reads only the last saved calendar state.
+16. If Deal creation is confirmed but WordPress cannot persist the booked state, retain a needs-review lock, show visitor success, and allow an administrator only to finalize booked/unavailable, never reopen it.
+17. Local slot/hold data uses dedicated tables with database-level atomic constraints. Concurrent admin saves reject stale conflicts and require reload.

@@ -1,16 +1,16 @@
 # Glossary
 
-**Status:** Working glossary  
-**Last updated:** 2026-11-25
+**Last updated:** 2026-12-02
 
-| Term | Meaning in this project |
+| Term | Meaning |
 | --- | --- |
-| Booking request | The visitor's attempted submission of service, patient, and requested-slot data to the CRM. Whether it creates a confirmed appointment or a pending record is unresolved. |
-| CRM | The clinic system expected to own availability, appointments, staff workflows, reporting, and notifications. Product and API capability are unknown. |
-| CRM acceptance | A successful response from the CRM that permits the website to show a successful-submission result. Exact response/status semantics are unresolved. |
-| Eligibility rule | A configured constraint that determines whether a visitor may submit a booking for a service, e.g. facial-hair transplant restricted to male visitors. |
-| Guest booking | A booking submitted without WordPress registration, sign-in, or OTP verification. |
-| Service definition | Developer-maintained code configuration describing a bookable service and its duration, fields, availability category, and eligibility rules. |
-| Slot | A date/time availability option supplied by the CRM. Its precise identifier and reservation behavior are unknown. |
-| Polylang language | The active page language supplied by Polylang, which tells the plugin whether to render Persian, Arabic, or English. |
-| Terms | Booking terms shown from plugin-provided text through a form link/button and accepted before submission. Final legal text is pending. |
+| Doctor slot | A locally stored, doctor-owned date/time opportunity with capacity one. |
+| Available slot | An enabled, unbooked, unheld doctor slot within the rolling 30-day horizon. |
+| Hold | A server-side ten-minute reservation created when a visitor selects a slot. It is not a booking record. |
+| Booked slot | A local slot made unavailable only after Didar confirms Deal creation. Customer/booking details remain only in Didar. |
+| Needs-review lock | Non-bookable local slot state after Didar confirms a Deal but booked-state persistence fails; an administrator may only finalize it as booked/unavailable. |
+| Service-doctor assignment | A local many-to-many relationship configured from a service editor. |
+| Scheduling grid | The per-doctor calendar divided by the global slot length between global start/end times. |
+| Deal | The Didar CRM record created with customer and booking data. Clinic-specific IDs, custom-field map, and runtime evidence remain pending. |
+| Didar Person resolution | Exact E.164 mobile lookup; zero result creates a Person, one result is reused, multiple results are not selected automatically. |
+| Ambiguous Didar outcome | A timeout/connection loss where Deal creation cannot be verified; WordPress releases the slot for retry under the accepted duplicate-risk policy. |

@@ -1,15 +1,13 @@
-# CRM API Mapping
+# Didar API Mapping
 
-**Status:** Blocked pending CRM documentation  
-**Last updated:** 2026-11-26
+**Status:** Partially verified; clinic-specific mapping pending
+**Last updated:** 2026-12-02
 
-This document deliberately contains no speculative endpoints or payloads.
+| Plugin operation | Verified Didar operation | Required request/result rule | Remaining input |
+| --- | --- | --- | --- |
+| Find Person | `POST /api/contact/getbyphonenumber?apikey=...` | Body contains exact normalized mobile; reuse exactly one `Response[].Id`. | Zero/multiple/error HTTP semantics in sandbox. |
+| Create Person | `POST /api/contact/save?apikey=...` | `Contact.Type=Person`, `LastName`, `OwnerId`; plugin also sends first name and mobile. Require `Response.Id`. | Actual base URL/owner ID and validation/error behavior. |
+| Create Deal | `POST /api/deal/save_v2?apikey=...` | `Title`, `PersonId`, `PipelineId`, `PipelineStageId` required; plugin also sets owner/source and mapped fields. Require `Response.Id`. | Actual IDs, custom fields/types, error/idempotency behavior. |
+| Discover field metadata | `POST /api/customfield/GetCustomfieldList?apikey=...` | Developer identifies non-deleted, `FieldType=Deal`, compatible keys/types for all fixed/published values. | Clinic field inventory and approved map. |
 
-| Plugin need | Required CRM capability | Endpoint / method | Request mapping | Response mapping | Status |
-| --- | --- | --- | --- | --- | --- |
-| Authenticate requests | Authentication | Unknown | Unknown | Unknown | Blocked |
-| Retrieve service availability | Service-aware weekly availability | Unknown | Explicit code-defined CRM service mapping; requested week; no clinician input | Unknown | Blocked |
-| Submit/revalidate booking | Atomic slot validation and booking/request creation | Unknown | Unknown | Unknown | Blocked |
-| Identify existing patient | Duplicate/matching workflow, if required | Unknown | Unknown | Unknown | Blocked |
-| Interpret booking status | Booking/request lifecycle | Unknown | Unknown | Unknown | Blocked |
-| Notifications | CRM-owned trigger capability | Unknown | Unknown | Unknown | Blocked |
+The API key is a query parameter in documented calls; implementation must prevent it from appearing in logs, errors, browser traffic, or telemetry. `Deal.Description` is intentionally omitted; title is `رزرو نوبت — {first name} {last name} — {Persian service} — {Jalali Persian-numeral YYYY/MM/DD HH:mm}`. Every fixed customer/booking value and published service extra requires an approved Deal custom-field mapping; a local extra remains unpublished until that mapping exists.

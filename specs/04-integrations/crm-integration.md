@@ -1,50 +1,23 @@
-# CRM Integration Boundary
+# Didar CRM Integration Boundary
 
-**Status:** Black-box contract; not implementation-ready  
-**Phase:** 05 — Data Model & Integration Design  
-**Last updated:** 2026-11-26
+**Status:** Documented API sequence; clinic configuration and runtime evidence pending
+**Last updated:** 2026-12-02
 
-## Confirmed integration rules
+## Confirmed boundary
 
-1. The CRM is the source of truth for availability, appointment records/status, staff operations, reporting, and notifications.
-2. WordPress communicates with the CRM server-to-server through the WordPress HTTP API.
-3. Availability is requested synchronously after service selection and for later weekly navigation.
-4. Final submission synchronously revalidates/attempts booking through the CRM.
-5. WordPress shows success only after CRM acceptance.
-6. CRM unavailability produces a visitor retry error; WordPress neither queues nor automatically replays a booking.
-7. Automatic replay after an ambiguous booking timeout is prohibited until CRM idempotency behavior is verified.
-8. CRM credentials are configured through the restricted settings page and are never exposed to the browser or logs.
-9. Every code-defined service will use an explicit CRM mapping identifier/configuration; localized service names are never used for CRM matching.
-10. In Release 1, clinician/provider identifiers remain CRM-internal. The plugin neither presents nor sends clinician selection or assignment data.
-11. CRM timeouts are developer-tunable code constants: initially 10 seconds for availability and 15 seconds for booking submission.
-12. Release 1 does not locally cache CRM availability; every availability request calls the CRM adapter.
+WordPress owns all appointment configuration and local availability. Didar is called only after WordPress validates the selected local slot and active hold. No CRM availability, schedule, doctor, service, appointment, or calendar data is retrieved or synchronized.
 
-## Required adapter contract
+The required server-side sequence is:
 
-The plugin will depend on an internal adapter interface rather than a CRM product directly. Its conceptual operations are:
+1. `POST /api/contact/getbyphonenumber?apikey=...` using normalized E.164 mobile.
+2. Reuse exactly one returned Person ID; on zero result, `POST /api/contact/save?apikey=...` with `Contact.Type="Person"`, first/last name, mobile, and configured owner ID. A duplicate-mobile create race may trigger one fresh lookup and reuse exactly one resulting Person.
+3. Require a non-empty Person `Response.Id`; multiple lookup results, failure, or unknown outcome releases the local slot and prevents Deal creation.
+4. `POST /api/deal/save_v2?apikey=...` with Person ID and administrator-configured owner, pipeline, stage, and mandatory website-source IDs.
+5. Send all customer/booking values in developer-mapped, non-deleted compatible `Deal.Fields`: first/last/mobile/age, Persian gender, Persian service/doctor names plus stable IDs, separate Jalali Persian-numeral date/time `TextBox` values, and every published extra. Title is `رزرو نوبت — {first name} {last name} — {Persian service} — {Jalali Persian-numeral YYYY/MM/DD HH:mm}` and description is omitted.
+6. Only a non-empty Deal `Response.Id` marks the local slot unavailable and shows “appointment booked.” If that state cannot persist, the slot stays needs-review locked and visitor success remains. Any other failure/unknown result releases it; no automatic replay occurs.
 
-| Operation | Input known today | Output required by WordPress | CRM details pending |
-| --- | --- | --- | --- |
-| `getAvailability` | Selected internal service key; requested weekly range | Available slots or a classified error | Endpoint, service mapping, date format, time zone, pagination/horizon, auth. |
-| `submitBooking` | Selected internal service key; selected CRM slot identifier; locally valid booking values | Accepted, slot unavailable, rejected, or transient-failure classification | Endpoint, payload fields, create semantics, duplicate matching, response/status/error schema, idempotency. |
+API key/base URL and runtime IDs are restricted encrypted settings; base URL, API key, owner, pipeline, stage, and website source are mandatory before integration can save/enable. Custom-field mapping is developer-managed, and local service extras must not be public until mapped. API keys, raw responses, and raw errors never reach browser/logs.
 
-## Explicit non-assumptions
+## Remaining verified-contract work
 
-- No claim is made that the CRM has a REST API, webhooks, appointment endpoints, availability endpoints, or an idempotency feature.
-- No CRM endpoint, request field, response field, authentication method, rate limit, or retry behavior is specified until supported by documentation/test access.
-- No automated synchronization exists beyond the immediate synchronous interactions described above.
-
-## CRM discovery checklist
-
-Before this integration can be designed or implemented, obtain:
-
-1. Product name, version, vendor, and technical contact.
-2. API documentation and a sandbox/test environment.
-3. Authentication method and credential lifecycle.
-4. Availability, service, provider, branch, and working-hours ownership/endpoints.
-5. Booking create/read/update/cancel semantics and supported fields.
-6. Patient matching/duplicate behavior.
-7. Status lifecycle and notification triggers.
-8. Concurrency/reservation/idempotency guarantees.
-9. Rate limits, timeouts, webhooks, and outage/error conventions.
-10. Test data, access policy, and go-live process.
+Each Person lookup/create and Deal-create request has a configurable 15-second timeout. The documented endpoints establish request shapes but not this clinic’s actual base URL/API key, owner/pipeline/stage/source IDs, Deal custom-field keys/types, API error/HTTP semantics, rate limits, sandbox evidence, or idempotency. These remain mandatory pre-implementation inputs.

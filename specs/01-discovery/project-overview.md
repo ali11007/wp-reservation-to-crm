@@ -1,76 +1,42 @@
 # Project Overview
 
-**Status:** Provisional discovery baseline  
-**Phase:** 01 — Discovery & Requirements Elicitation  
-**Last updated:** 2026-11-25
-
-## Purpose
-
-Develop a custom WordPress plugin for a skin and hair clinic's website. The plugin provides a public online appointment-booking experience and integrates with the clinic's CRM. It is a bespoke, single-site solution, not a distributable general-purpose plugin.
-
-The custom WordPress theme and the plugin are both under project control. The plugin is embedded by shortcode.
+**Status:** Refactored through interview decisions; Didar contract pending
+**Last updated:** 2026-12-02
 
 ## Release 1 outcome
 
-A visitor can submit an appointment booking through a mobile-first, localized guided form. The visitor selects a service, then views availability for that service. The plugin obtains availability from the CRM, rechecks the requested slot at submission, and shows success only after the CRM accepts the request. The CRM remains the operational system for appointments, staff work, reporting, and notifications.
+A guest selects an active service, an active doctor assigned to that service, and one locally available doctor slot from today through the next 29 clinic-local calendar dates. After collecting and validating customer data, terms acceptance, and CAPTCHA, WordPress resolves a Didar Person by normalized E.164 mobile (creates one only when absent) and creates a Didar Deal. A successful response with `Response.Id` means the visitor sees **“appointment booked.”**
 
-## Scope
+## Ownership and scope
 
-### In scope
+- WordPress is the source of truth for doctors, services, doctor-service assignments, global scheduling settings, slots, holds, and local availability.
+- Administrators with `manage_options` manage this data and booking-terms content in WordPress.
+- Didar is the destination for customer and booking data in a newly created Deal. WordPress does not retrieve availability, schedules, doctors, or services from Didar and does not synchronize them.
+- One doctor/time slot has capacity one. Slots belong to doctors, not doctor-service pairs.
+- The public horizon is today plus the next 29 clinic-local calendar dates; dates beyond it are not shown.
+- WordPress retains no customer or booking record after Deal creation; it marks the local slot unavailable. Past slots, holds, statuses, and tombstones are automatically removed after slot end time.
 
-- One clinic location.
-- Public guest booking through a shortcode-rendered general booking form.
-- Approximately ten developer-defined services.
-- Per-service duration, patient-information, scheduling-availability, and eligibility definitions.
-- Required patient data: name, mobile number, numeric age, and gender (`Male` or `Female`).
-- Enforced service eligibility, such as facial-hair transplant being restricted to male visitors.
-- CRM-provided availability and CRM booking submission.
-- Persian, Arabic, and English interface support.
-- Persian Jalali calendar; Arabic and English Gregorian calendar.
-- Plugin-generated, localized arithmetic CAPTCHA.
-- Required acceptance of plugin-provided booking terms.
-- Technical incident logging with 30-day retention.
-- A restricted WordPress settings page for CRM integration configuration.
+## In scope
 
-### Explicitly out of scope for Release 1
+- Public guest booking through `[mahan_clinic_booking]`.
+- Service → doctor → date/time → customer details → terms/CAPTCHA → summary → Deal creation.
+- Active/inactive doctors and services with explicit Persian, Arabic, and English names (no fallback); services additionally support age/gender eligibility and text-only optional extra fields with stable keys/localized labels/required state.
+- Many-to-many service-to-doctor assignment, configured from the service editor.
+- Global administrator-configured 30–90 minute slot length in 15-minute increments and global daily start/end times aligned to that grid; a per-doctor calendar grid lets administrators individually enable slots and save availability. Unsaved edits warn on navigation and are never public.
+- Ten-minute server-side holds from slot selection; one hold per browser/form context survives refresh. Explicit in-UI selection change/cancel releases it; close/crash/network loss expires it; administrative disabling/deactivation/global-grid change invalidates it. Administrators see holds separately; public users see disabled non-selectable entries.
 
-- WordPress user accounts, registration, and sign-in for patients.
-- OTP/mobile-number verification.
-- Online payments and deposits.
-- Patient self-service cancellation or rescheduling.
-- Visitor selection of a clinician.
-- WordPress appointment management, staff booking, editing, reporting, or service-management screens.
-- Patient and internal-staff notifications sent directly by WordPress.
-- Local queuing/retrying of booking requests when the CRM is unavailable.
+If Didar confirms a Deal but WordPress cannot persist the booked state, the slot stays locked/unavailable, the visitor still sees “appointment booked,” and the admin calendar shows a separate needs-review state. Resolution can only finalize booked/unavailable; it cannot reopen the slot.
+- Persian, Arabic, and English; Persian Jalali presentation, Arabic/English Gregorian presentation, and WordPress site timezone semantics.
+- Restricted administrator-managed Didar API key/base URL, shared Person/Deal owner, pipeline, stage, and mandatory website-source settings; incomplete/disabled integration exposes only a localized booking-unavailable message. Developer-managed custom-field mapping controls whether a local extra field is public.
+- Existing security controls, HTTPS/TLS, rate limiting, localized arithmetic CAPTCHA, administrator-managed booking-terms content, and redacted incident logging. Only encrypted normalized mobile may be logged for manual Didar-failure follow-up, for 30 days. One mobile may hold/book multiple different future appointments.
 
-## Operating context
+## Out of scope
 
-- Existing appointment channels are phone calls, messaging, and walk-ins.
-- Clinicians are assigned internally, not by the visitor.
-- The clinic's CRM is intended to be the source of truth for availability, appointments, staff workflows, reports, and notifications.
-- Expected maximum booking-attempt volume: approximately 1,000 per day.
-- Deployment target: shared hosting; plugin/theme files are uploaded manually.
-- A server cron job is available.
+- CRM-owned availability, calendar, appointment, doctor, service, or schedule retrieval/synchronization.
+- WordPress customer/booking history, reporting, cancellation, rescheduling, notifications, payments, OTP, or accounts.
+- Configurable slot capacity, group bookings, per-service/per-doctor duration, or staff roles beyond `manage_options`.
+- Administrator-maintained Didar field mapping.
 
-## Constraints
+## Open dependencies
 
-- WordPress 7+ and PHP 8.0+ are the supplied platform constraints.
-- Services are maintained by a developer in code. CRM integration configuration is maintained through a restricted WordPress settings page; clinic staff do not manage it.
-- Polylang supplies the active page language to the plugin.
-- No legal, regulatory, data-residency, or clinic privacy requirements are currently known beyond required terms acceptance.
-
-## Critical external dependencies
-
-The following are not known and must be resolved before final architecture approval or implementation:
-
-1. CRM product and version.
-2. CRM API documentation, authentication, endpoint coverage, rate limits, webhooks, and sandbox/test access.
-3. CRM appointment-creation semantics and confirmation/approval lifecycle.
-4. Initial service catalog and each service's rules.
-5. Final booking terms text.
-
-Until the actual service catalog is available, two non-production service fixtures are documented in `01-discovery/service-catalog.md` to advance validation and workflow specifications.
-
-## Boundary principle
-
-This project may model the CRM as an abstract adapter during preliminary specification. It must not invent CRM capabilities or treat provisional adapter behavior as confirmed integration behavior.
+Didar Create Person, Get Person by Mobile, Create Deal, and Get Custom Fields endpoints are documented, but the clinic-specific IDs/custom fields, sandbox access, response-error semantics, and idempotency behavior remain unresolved. An ambiguous outcome releases the local hold/slot for retry; this is an accepted duplicate-Deal risk until verified idempotency support is available.

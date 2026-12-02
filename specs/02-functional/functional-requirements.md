@@ -1,60 +1,31 @@
 # Functional Requirements
 
-**Status:** Draft for Phase 3 review  
-**Last updated:** 2026-11-25
+**Status:** Refactored through interview decisions
+**Last updated:** 2026-12-02
 
-## Booking flow
-
-| ID | Requirement | Acceptance criteria |
+| ID | Requirement | Acceptance criterion |
 | --- | --- | --- |
-| FR-001 | The plugin shall render a public guided booking form through its shortcode. | An unauthenticated visitor can open the form and progress without a WordPress account. |
-| FR-002 | The form shall require selection of one code-defined service before availability is requested. | No availability request is made before a valid service is selected. |
-| FR-003 | The form shall request and display availability for the selected service as a weekly calendar with selectable times. | CRM-provided available slots are selectable in the weekly view. |
-| FR-004 | The calendar shall initially show the current clinic-local week and no past dates. | A visitor cannot select a date before the current clinic-local date. |
-| FR-005 | The calendar shall permit navigation to later weeks and only permit return to weeks already visited in the current session. | A visitor can move forward; the initial previous-week control is unavailable. |
-| FR-006 | The CRM shall determine the booking horizon. | The plugin applies no independent future-date limit. |
-| FR-007 | Persian week views shall begin Saturday; Arabic and English week views shall begin Monday. | The rendered first day reflects the shortcode language. |
-| FR-008 | Dates/times without availability shall remain visible but disabled. | A disabled option cannot be selected or submitted. |
-| FR-009 | Appointment times shall use 24-hour format in every language. | An afternoon slot renders as, for example, `14:30`. |
-| FR-010 | The form shall allow the visitor to return to an earlier step before submitting. | The visitor can use Back without losing valid earlier choices unless a dependency changes. |
-| FR-011 | Changing the selected service shall clear the prior slot and fetch availability for the new service. | A slot selected for Service A cannot remain selected after Service B is chosen. |
-| FR-012 | After selecting a slot, the visitor shall provide patient data, accept terms, complete CAPTCHA, review a booking summary, and submit. | The review shows the selected service and time before submission. |
-
-## Patient and eligibility requirements
-
-| ID | Requirement | Acceptance criteria |
-| --- | --- | --- |
-| FR-013 | Every service shall require name, mobile number, numeric age, and gender. | Submission fails locally if any base field is missing or invalid. |
-| FR-014 | The mobile field shall accept a single E.164-style international number. | A number without leading `+` and country code is rejected before CRM submission. |
-| FR-015 | Gender choices shall be constrained by the selected service's eligibility rules. | A male-only service shows `Male` as the only gender option, unselected. |
-| FR-016 | Age shall be validated against the selected service's configured eligibility range. | An out-of-range age cannot be submitted. |
-| FR-017 | A service may declare extra patient fields in addition to the four base fields. | A service definition can require those fields without affecting other services. |
-| FR-018 | Release 1 shall not model appointment types separate from services. | The submitted booking has one selected service and no type selector. |
-
-## Terms and abuse protection
-
-| ID | Requirement | Acceptance criteria |
-| --- | --- | --- |
-| FR-019 | The form shall provide a link/button that opens plugin-provided booking terms. | A visitor can open the terms without leaving the guided flow. |
-| FR-020 | The visitor shall explicitly accept the terms before submission. | Submission is blocked until the acceptance control is selected. |
-| FR-021 | Terms acceptance shall not be sent to the CRM. | The outbound booking payload excludes terms acceptance/version fields. |
-| FR-022 | The form shall require successful completion of a plugin-generated localized arithmetic CAPTCHA. | Incorrect or missing CAPTCHA prevents CRM submission. |
-
-## CRM-dependent booking behavior
-
-| ID | Requirement | Acceptance criteria |
-| --- | --- | --- |
-| FR-023 | The plugin shall show availability only when the CRM returns it. | If availability lookup fails, an error and retry action are shown; no cached or guessed slots are displayed. |
-| FR-024 | The plugin shall revalidate the requested slot during final booking submission. | A CRM response that the slot is unavailable returns the visitor to slot selection with an explanatory message. |
-| FR-025 | The plugin shall show success only after CRM acceptance of the booking request. | No network/CRM error produces a success result. |
-| FR-026 | On CRM unavailability or non-acceptance, the plugin shall show a retry-later/retry result and create no local booking queue. | Repeated server-side processing cannot later create an appointment from the failed request. |
-| FR-027 | The exact final appointment status, CRM request/response mapping, and success-result content shall be specified only after CRM discovery. | These items remain traceable open dependencies rather than implementation assumptions. |
-| FR-027a | After a CRM-accepted submission, the browser need not immediately clear entered patient data while the visitor views the successful result. | The success state may retain the submitted form values for the active page view. |
-
-## Localization requirements
-
-| ID | Requirement | Acceptance criteria |
-| --- | --- | --- |
-| FR-028 | The plugin shall derive the active language from Polylang. | The plugin renders Persian, Arabic, or English according to the current Polylang page language without requiring a shortcode language attribute. |
-| FR-029 | Persian shall use Jalali calendar presentation; Arabic and English shall use Gregorian presentation. | The same clinic-local date is represented in the applicable calendar system. |
-| FR-030 | The localized form shall be mobile-first. | Later UX validation verifies the primary booking flow on a mobile viewport. |
+| FR-001 | Render a public guided form through `[mahan_clinic_booking]`. | Guest access requires no account/OTP. |
+| FR-002 | Require selection of an active service first. | Inactive services cannot be selected. |
+| FR-003 | Show only active doctors assigned to the selected service. | An unassigned/inactive doctor cannot be selected. |
+| FR-004 | Show every selected doctor’s grid slot across the next 30 clinic-local days. | Available slots are selectable; unconfigured/held/booked/unavailable and past-today slots are visible but disabled; dates beyond horizon are absent. |
+| FR-005 | Create a ten-minute server-side hold immediately on slot selection. | A second visitor cannot select/submit it; one hold per browser/form context survives refresh. |
+| FR-006 | Invalidate a hold on changed service, doctor, date/time, expiry, doctor/service deactivation, administrative disable, or global-grid change. | A stale slot cannot be submitted. |
+| FR-007 | Validate availability and active-hold ownership immediately before Didar submission. | Lost/expired slot returns a select-another-slot error. |
+| FR-008 | Collect first name, last name, normalized E.164 mobile, whole-number age, gender, and configured text extras. | Server validates all fields and inclusive eligibility limits. |
+| FR-009 | Require terms acceptance and localized arithmetic CAPTCHA. | Neither value is sent to Didar. |
+| FR-010 | Show a review containing service, doctor, date, and time before submission. | It reflects the held slot. |
+| FR-011 | Resolve a Didar Person: lookup mobile, reuse exactly one result, create Person when absent, and stop safely on multiple/failure/unknown outcomes. | On duplicate-mobile race after create, one new lookup may reuse exactly one result; Person requires non-empty `Response.Id` before Deal creation. |
+| FR-012 | Create a Deal with its required configured Person/owner/pipeline/stage/source data and mapped Deal custom fields. | Title is `رزرو نوبت — {first name} {last name} — {service} — {Jalali YYYY/MM/DD HH:mm}`; description is omitted. |
+| FR-013 | On confirmed Deal `Response.Id`, mark the local slot unavailable and show “appointment booked.” | No local customer/booking record is created. |
+| FR-014 | On Person/Deal failure or ambiguous outcome, release the slot and offer retry. | If another booking succeeds first, the retry reports slot unavailable. |
+| FR-014 | Support Persian, Arabic, English; Jalali/Saturday-first Persian and Gregorian/Monday-first Arabic/English. | All times use 24-hour display and site timezone. |
+| FR-015 | Provide `manage_options` administration for doctors, services, assignments, global settings, doctor slot calendars, plain-text localized booking terms, and Didar runtime IDs. | Unauthorized management is denied. |
+| FR-016 | Allow deactivation and deletion of doctors/services with an impact warning. | Deactivation preserves configuration/slots but removes new-booking visibility; deletion removes configuration and unbooked slots. |
+| FR-017 | Warn prominently before changing global slot length/start/end. | Booked slots stay unchanged; reset rules apply to future availability. |
+| FR-018 | Publish a local service extra only after its stable key has compatible developer-managed Deal-field mapping. | No collected extra lacks a Didar destination. |
+| FR-019 | Validate all required Didar settings before allowing integration configuration to save/enable. | Base URL, API key, owner, pipeline, stage, and website source are mandatory. |
+| FR-020 | Allow one mobile to hold/book multiple distinct future doctor slots. | No cross-booking limit/history is imposed. |
+| FR-021 | Distinguish active holds in the administrator calendar without exposing hold-owner/customer data. | Public UI presents all nonselectable states simply as disabled. |
+| FR-022 | Keep a slot unavailable in a distinct needs-review state when Didar Deal creation is confirmed but persisting booked state fails. | Visitor sees success; only admin finalization to booked/unavailable is allowed. |
+| FR-023 | Keep calendar edits draft-only until Save succeeds. | Warn before discarding unsaved edits; public slot reads use last saved data. |

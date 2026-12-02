@@ -1,19 +1,13 @@
 # Stakeholders and Roles
 
-**Status:** Provisional discovery baseline  
-**Last updated:** 2026-11-25
+**Last updated:** 2026-12-02
 
-| Role | Responsibilities and interaction with the solution |
+| Role | Responsibility |
 | --- | --- |
-| Visitor / patient | Uses the public booking form as a guest; provides required patient information; completes CAPTCHA and accepts terms. |
-| Clinic staff | Continue working in the CRM and existing channels. They assign clinicians internally and do not operate a WordPress appointment interface in Release 1. |
-| Clinician / specialist | Is assigned internally by the clinic; is not selected by the visitor in the public form. |
-| CRM | Intended system of record for availability, appointments, staff workflows, reports, and patient/internal notifications. Exact capabilities are unverified. |
-| Developer / site maintainer | Maintains code-defined service settings and the custom theme/plugin code. Configures CRM integration through a restricted WordPress settings page. Will obtain CRM documentation, credentials, and test access. |
-| WordPress plugin | Hosts the public form, validates local input/eligibility/CAPTCHA/terms, communicates with the CRM, and records technical incidents. It is not a parallel appointment-management system. |
+| Visitor | Selects service, assigned doctor, locally available slot, and submits customer data. |
+| WordPress administrator | Has `manage_options`; manages doctors, services, assignments, global schedule/settings, slots, plain-text localized terms, and Didar runtime IDs (owner/pipeline/stage/source). |
+| Developer / maintainer | Maintains plugin code and verified, developer-managed Didar connection/field mapping. |
+| WordPress plugin | Owns local availability/holds, resolves/creates a Didar Person, creates one Deal, and marks the slot unavailable only after confirmed creation. |
+| Didar CRM | Receives and stores customer and booking information in a Deal. It is not queried for appointment configuration or availability. |
 
-## Authority boundaries
-
-- Clinic staff do not manage services, appointments, or reports in WordPress for Release 1. CRM integration settings are restricted to authorized administrators/developers.
-- The developer owns code-defined service and integration configuration changes.
-- The CRM is expected to own operational appointment data, but the exact API contract is not confirmed.
+Deactivation removes an item from new bookings but preserves its configuration/slots. Deletion permanently removes its configuration and unbooked slots. Both are allowed despite future booked slots; administrators must notify affected customers. There is no separate staff scheduler role in Release 1.

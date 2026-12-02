@@ -1,25 +1,14 @@
-# Performance Requirements
+# Performance and Reliability Requirements
 
-**Status:** Draft; approved baseline  
-**Phase:** 07 — Security, Performance & Reliability Requirements  
-**Last updated:** 2026-11-26
+**Last updated:** 2026-12-02
 
-## Operating assumptions
-
-- Expected maximum booking attempts: approximately 1,000 per day.
-- The public flow runs on shared hosting.
-- CRM availability and booking calls are synchronous.
-
-## Requirements
-
-| ID | Requirement | Acceptance criteria |
+| ID | Requirement | Acceptance criterion |
 | --- | --- | --- |
-| PERF-001 | The plugin shall not locally cache CRM availability in Release 1. | Every availability request invokes the CRM adapter; a CRM failure never displays a locally cached availability result. |
-| PERF-002 | Final booking submission shall always revalidate through the CRM, regardless of how recently availability was displayed. | A displayed slot is not treated as a reservation by WordPress. |
-| PERF-003 | Plugin-internal rate limiting shall reject excessive requests before unnecessary CRM communication. | A rate-limited booking request does not invoke the CRM adapter. |
-| PERF-004 | React shall use WordPress-provided packages rather than bundle a duplicate React runtime. | Build review confirms WordPress packages are declared as externals/dependencies. |
-| PERF-005 | The plugin shall avoid persistent local appointment/patient storage and background booking queues. | No appointment database writes or booking replay jobs occur. |
+| PERF-001 | Local slot reads shall serve only the selected doctor’s grid for today plus 29 dates. | No CRM call is made for availability. |
+| PERF-002 | Slot hold creation and final availability/hold validation shall use database-level atomic constraints. | Two requests cannot obtain/use the same capacity-one slot. |
+| PERF-003 | Holds shall expire after ten minutes and release resources. | Expired holds cannot block new selections. |
+| PERF-004 | Didar calls occur only after local validation; public rate limits reject abuse before the adapter. | No unnecessary Didar request occurs. |
+| PERF-005 | Confirmed Deal creation updates local slot state; Person-resolution/create or Deal failure/ambiguity releases it without automatic replay. | No false success or local queue occurs. |
+| REL-001 | Person lookup, Person creation, and Deal creation time out after configurable 15-second values. | A timeout is safe failure/release and never automatically replays Deal creation. |
 
-## Deferred measurements
-
-Page and API response targets cannot be finalized until hosting capacity, CRM latency/rate limits, and actual service catalog/API behavior are known.
+No CRM availability caching or availability performance dependency exists in Release 1.

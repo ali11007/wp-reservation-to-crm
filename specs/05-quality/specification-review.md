@@ -1,70 +1,21 @@
 # Specification Review
 
-**Status:** Phase 08 review complete; final approval and implementation blocked by listed dependencies  
-**Last updated:** 2026-11-26
+**Status:** Interview-refactored; final implementation inputs pending
+**Last updated:** 2026-12-02
 
-## Review conclusion
+## Consistent current baseline
 
-The Release 1 business scope, guided booking flow, local architecture, public plugin API boundary, and baseline security/performance/reliability controls are sufficiently specified for preliminary design. The specifications are **not implementation-ready** because the CRM contract and service catalog are missing. This is an intentional stop condition, not a design gap to be filled by assumptions.
+- WordPress owns appointment configuration and local availability; Didar only receives a new Deal after submission.
+- The visitor chooses active service, assigned doctor, and a locally available capacity-one slot across today plus 29 calendar dates.
+- Dedicated custom tables/database constraints protect ten-minute holds and booked states; stale calendar saves are rejected.
+- WordPress resolves/creates a Didar Person, then creates a Deal; confirmed Deal/local-persistence failure stays needs-review locked, while other failure/ambiguity releases the slot.
+- WordPress stores no customer/booking record after the result; all past slot/hold/status/tombstone data cleans up after end time.
+- Admins use `manage_options`, configure doctors/services/assignments/Jalali grid/slots, and receive warnings for high-impact changes.
+- Didar Person/Deal/custom-field endpoints are documented; required custom-field map/runtime IDs and sandbox evidence remain pending.
 
-## CRM-independent preparation artifacts
+## Current blockers
 
-The following preparation artifacts refine only mock, plugin-owned, and planning behavior. They do not alter confirmed requirements, claim CRM capabilities, or remove any final-approval blocker:
+1. Didar runtime IDs, custom-field types/keys, error/idempotency contract, credentials, and sandbox access.
+2. Initial real doctor/service data, explicit localized terms text, and approved Developer Deal-field map.
 
-- `04-integrations/mock-crm-contract.md` — deterministic development/test-only adapter double, fixture behavior, and replacement checklist.
-- `03-architecture/rest-schema.md` — public plugin REST schemas through the adapter boundary; real CRM mapping remains excluded.
-- `02-functional/booking-ui-state-model.md` — testable UI states, recovery, navigation, and localization behavior.
-- `05-quality/testing-strategy.md` — mock-ready coverage and explicit sandbox-blocked contract tests.
-- `06-implementation/implementation-plan.md` and `06-implementation/tasks.md` — blocked-aware planning only; no production work is scheduled under the current gate.
-
-The final-approval and implementation blockers below remain unchanged.
-
-## Completion-criteria assessment
-
-| Required review criterion | Assessment | Evidence / blocker |
-| --- | --- | --- |
-| Critical business workflows documented | Pass, provisional CRM outcome | Guided flow and failure paths are documented in `02-functional/appointment-workflows.md`. CRM acceptance lifecycle remains unknown. |
-| Functional requirements defined | Pass, with open catalog/CRM dependencies | FR-001 through FR-030 are defined in `02-functional/functional-requirements.md`. |
-| CRM integration requirements understood | Blocked | CRM product, API, auth, endpoints, and lifecycle are unknown. |
-| Data ownership/synchronization clear | Pass at ownership level; mapping blocked | CRM owns operational records; WordPress owns no appointment store. API mapping is blocked. |
-| Database/architecture decisions documented | Pass, provisional adapter | Architecture ADRs and no-local-appointment-storage model are documented. |
-| Security requirements defined | Pass, with deployment verification pending | `05-quality/security-requirements.md`; protected log access must be verified on production hosting. |
-| Acceptance criteria exist | Pass, partial | Core workflow criteria exist; CRM contract-specific criteria await API documentation. |
-| Dependencies/external limitations identified | Pass | CRM, service catalog, final terms, and host log protection are explicit. |
-| Open questions/assumptions documented | Pass | Discovery, data model, integration, and API documents label unknowns explicitly. |
-
-## Approved Release 1 baseline
-
-- Guest-only, mobile-first guided booking flow embedded as `[mahan_clinic_booking]`.
-- Service → CRM-backed weekly availability → patient details → terms/CAPTCHA/summary → CRM submission.
-- One location; clinicians assigned internally; no appointment types beyond services.
-- Services are code-defined and support duration, extra fields, availability mapping, and age/gender eligibility.
-- Required base fields: name, E.164 mobile, numeric age, and gender; eligibility is enforced locally.
-- Persian/Jalali/Saturday-first; Arabic and English/Gregorian/Monday-first; all use 24-hour times; Polylang supplies active language.
-- CRM is the source of truth for availability, appointments, staff work, reports, and notifications.
-- No local appointment/patient data store, local booking queue, availability cache, patient account, OTP, payment, cancellation/rescheduling UI, staff appointment UI, or WordPress reports.
-- Modular PHP 8.2+; Composer PSR-4; React via WordPress packages; `@wordpress/scripts`; WordPress REST/HTTP APIs; custom Jalali-capable weekly UI.
-- Admin-only CRM settings; encrypted non-autoloaded credentials; secrets never in browser/logs.
-- Plugin-internal anti-abuse controls, CAPTCHA, HTTPS/TLS, redacted/structured logs, and 30-day retention.
-
-## Implementation blockers
-
-| ID | Blocking input | Owner | Required result |
-| --- | --- | --- | --- |
-| BLK-001 | CRM product, version, API documentation, credentials, and test/sandbox access. | Project owner | Verifiable integration contract. |
-| BLK-002 | CRM availability and booking semantics, including authentication, field mapping, service/slot IDs, statuses, concurrency, idempotency, and errors. | Project owner / CRM vendor | Completed `04-integrations/crm-api-mapping.md` and adapter contract. |
-| BLK-003 | Release 1 service catalog. | Project owner / clinic | Each service's stable key, localized name, duration, CRM mapping, extra fields, eligibility, and availability mapping. Two non-production fixtures exist for specification/testing progress only. |
-| BLK-004 | Final booking terms text. | Project owner / clinic/legal owner | Replace plugin placeholder before launch. |
-| BLK-005 | Hosting verification that `wp-content/uploads/mahan-clinic-logs/` is non-public by direct HTTP access. | Project owner / deployer | Pre-launch evidence of denied public access. |
-
-## Non-blocking implementation details to finalize during planning
-
-- Complete input-validation/escaping matrix per final service fields.
-- Assign concrete JSON request/response schemas after CRM mapping.
-- Confirm CRM settings-page fields/authentication controls.
-- Define testing fixtures from sandbox/test data.
-- Define deployment checklist and versioning/rollback process for manual uploads.
-
-## Recommendation
-
-Do not approve final architecture or begin implementation until BLK-001 through BLK-004 are resolved. BLK-005 must be verified before production launch.
+No document authorizes implementation code or assumes unverified Didar capabilities.

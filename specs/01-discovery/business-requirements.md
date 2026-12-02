@@ -1,67 +1,44 @@
 # Business Requirements
 
-**Status:** Provisional; derived from Discovery Phase 1  
-**Last updated:** 2026-11-25
+**Status:** Refactored through interview decisions
+**Last updated:** 2026-12-02
 
-## Confirmed requirements
-
-| ID | Requirement | Status | Acceptance intent |
-| --- | --- | --- | --- |
-| BR-001 | The solution shall support one clinic location in Release 1. | Confirmed | A booking has no branch-selection step. |
-| BR-002 | The solution shall support an initial catalog of approximately ten services defined by a developer in code. | Confirmed | No WordPress admin screen is needed to create or edit a service. |
-| BR-003 | A service definition shall support duration, required patient data, scheduling availability, and eligibility rules. | Confirmed | A developer can adjust those values for a service without changing unrelated booking behavior. |
-| BR-004 | The visitor shall not choose a clinician. | Confirmed | The public form presents no clinician selector. |
-| BR-005 | Booking shall be accessible to guests without a WordPress account or OTP verification. | Confirmed | A visitor can reach the booking submission flow without authentication or OTP. |
-| BR-006 | The form shall collect name, mobile number, numeric age, and gender. | Confirmed | The form captures those values before a booking request is sent. |
-| BR-007 | Gender shall be selected from `Male` and `Female`. | Confirmed | Only the defined values are accepted. |
-| BR-008 | The plugin shall enforce configured service eligibility before submission. | Confirmed | A visitor ineligible for a service cannot submit that service; facial-hair transplant is an example male-only service. |
-| BR-009 | The CRM shall be the source of truth for appointment availability. | Confirmed business ownership | WordPress does not independently create availability schedules. |
-| BR-010 | The requested slot shall be revalidated at booking submission. | Confirmed | If the slot has become unavailable, the visitor is told to select another slot. |
-| BR-011 | The booking form shall show a success result only after the CRM accepts the request. | Confirmed | A failed/unreachable CRM request never produces a success result. |
-| BR-012 | When the CRM is unavailable, the form shall reject the request and ask the visitor to try later. | Confirmed | No patient booking is queued locally for later retry. |
-| BR-013 | The CRM shall be the staff workspace, reporting system, and sender of patient and internal notifications. | Confirmed business ownership | Release 1 has no corresponding WordPress operational UI or notification sender. |
-| BR-014 | The form shall support Persian, Arabic, and English. Persian shall use Jalali; Arabic and English shall use Gregorian. | Confirmed | The calendar matches the active Polylang language. |
-| BR-015 | The interface shall be mobile-first. | Confirmed | Later UX acceptance criteria will include a mobile view. |
-| BR-016 | The form shall require acceptance of booking terms. | Confirmed | Submission is prevented until terms are accepted. |
-| BR-017 | The form shall use a plugin-generated localized arithmetic CAPTCHA. | Confirmed | An invalid CAPTCHA prevents submission. |
-| BR-018 | Technical booking/CRM incidents shall be retained in rotating logs for 30 days. | Confirmed | Later technical design defines a secure writable destination and cleanup behavior. |
-| BR-019 | The general booking form shall use a single guided flow in which the visitor selects a service before viewing dates and times for that service. | Confirmed | Availability is requested only after a service has been selected. |
-| BR-020 | Availability shall be displayed as selectable times in a calendar-style weekly view. | Confirmed | The visitor sees one week of CRM-provided available times. |
-| BR-021 | Patient details, terms acceptance, and CAPTCHA shall be completed after a slot is selected. | Confirmed | The submission controls occur after slot selection in the guided flow. |
-| BR-022 | The visitor may move backward in the guided flow. Changing service clears the selected slot and refreshes availability. | Confirmed | A slot for one service is never carried into another service. |
-| BR-023 | Selected-service eligibility shall restrict available gender choices and validate age before submission. | Confirmed | Ineligible values cannot be submitted. |
-| BR-024 | CRM availability errors shall show an error and retry action, without a cached or guessed alternative. | Confirmed | The calendar is not populated from non-CRM availability when CRM lookup fails. |
-| BR-025 | Visitors shall be able to navigate forward between weekly calendar views; the CRM determines the bookable horizon. | Confirmed | No locally configured forward-date limit is required. |
-| BR-026 | The calendar shall initially show the current clinic-local week and no earlier dates; backward navigation is limited to weeks previously visited in the current session. | Confirmed | The initial previous-week control is unavailable. |
-| BR-027 | Calendar weeks shall start Saturday in Persian and Monday in Arabic and English. | Confirmed | The start day matches the active Polylang language. |
-| BR-028 | Unavailable calendar dates and time slots shall be visible but disabled. | Confirmed | Visitors cannot select unavailable options. |
-| BR-029 | Appointment times shall use 24-hour format in every language. | Confirmed | A 2:30 PM slot is displayed as `14:30`. |
-| BR-030 | Release 1 shall not use appointment types separate from services; a consultation, if offered, is a service. | Confirmed | No appointment-type selector exists. |
-| BR-031 | Mobile numbers shall use a single E.164-style international format field. | Confirmed | A leading `+` and country code are required. |
-| BR-032 | Terms acceptance shall not be sent to the CRM. | Confirmed | The CRM booking payload excludes a terms acceptance/version field. |
-| BR-033 | The visitor shall see a selected service/time summary immediately before submission. | Confirmed | The review step includes service and slot details. |
-| BR-034 | The browser need not immediately clear submitted patient data after CRM acceptance. | Confirmed | Values may remain visible during the active success-result view. |
-| BR-035 | WordPress shall provide a restricted settings page for CRM integration configuration. | Confirmed | Authorized administrators can configure CRM connection settings without an appointment-management UI. |
-
-## Open business decisions
-
-| ID | Decision to resolve | Why it matters |
+| ID | Requirement | Acceptance intent |
 | --- | --- | --- |
-| OQ-002 | Whether Release 1 includes appointment types beyond the selected service. | Determines the booking model and CRM mapping. |
-| OQ-003 | Exact Release 1 service catalog, duration, extra patient fields, availability category, and eligibility rules. | Required before the form and validation rules can be finalized. |
-| OQ-004 | Final terms text. | Placeholder text must be replaced before launch. |
-| OQ-005 | Exact CRM acceptance, confirmation, approval, rejection, and modification lifecycle. | Determines visitor messaging and lifecycle modeling. |
-| OQ-007 | Exact successful-submission content, including CRM reference numbers if available. | Determines final confirmation UX. |
+| BR-001 | WordPress shall be the source of truth for doctors, services, assignments, schedule settings, availability slots, and holds. | No public/admin workflow retrieves these domains from Didar. |
+| BR-002 | Users with `manage_options` shall manage doctors, services, assignments, global scheduling settings, doctor-slot calendars, and booking-terms content. | Unauthorized users cannot manage appointment configuration. |
+| BR-003 | Doctors shall have explicit Persian, Arabic, and English names plus active state. | There is no automatic locale fallback; only active doctors are bookable. |
+| BR-004 | Services shall have explicit Persian, Arabic, and English names, active state, optional age/gender eligibility, and optional required text fields. | There is no automatic locale fallback; only active services are bookable. |
+| BR-005 | A service editor shall maintain its assigned doctors. | A visitor selecting a service sees only active assigned doctors; removing an assignment invalidates holds for that service-doctor pair while preserving that doctor's other-service slots. |
+| BR-006 | A global administrator-configured slot length (15-minute increments, min 30/max 90) and 24-hour `HH:mm` global start/end times shall determine the scheduling grid for every doctor/service. | End is later than start and span is exactly divisible by slot length; no partial trailing slot. |
+| BR-007 | Administrators shall enable local slots through a per-doctor calendar grid only for today plus the next 29 calendar dates. | Public UI shows all in-horizon dates/grid times; available is selectable, while unconfigured/held/booked/unavailable/past-today slots are disabled; later dates are absent. |
+| BR-008 | Each doctor slot shall have capacity one and be shared across all services assigned to that doctor. | A successful booking makes that doctor/time unavailable for every service. |
+| BR-009 | Selecting a slot shall create a ten-minute server-side hold. | One hold per browser/form context survives refresh; explicit selection change/cancel releases it, close/crash/network loss expires it, and deactivation/admin disable/global-grid change invalidates it. |
+| BR-010 | Before Deal creation, WordPress shall validate current local availability and ownership of the active hold. | An expired/lost hold requires the visitor to select another slot. |
+| BR-011 | After confirmed Didar Deal creation, WordPress shall mark the slot unavailable and show “appointment booked.” | No local customer/booking record is retained; state cleanup occurs after slot end time. |
+| BR-012 | If Didar creation fails or is ambiguous, WordPress shall release the slot and offer retry. | A subsequent unavailable slot produces a clear selection-again message. |
+| BR-013 | WordPress shall look up a Didar Person by normalized E.164 mobile, reuse exactly one result, or create a Person if absent before creating the Deal. | Zero/one/multiple/failure outcomes follow the integration rules. |
+| BR-014 | Every customer-provided field plus selected service, doctor, date, and time shall be stored in mapped Deal custom fields; first/last name and mobile are also sent to the Person. | Required maps include first/last/mobile/age/gender, Persian service/doctor names and stable IDs, Jalali date, Persian-numeral time, and each published extra. |
+| BR-015 | Customer data shall include required first name, last name, E.164-style mobile, whole-number age, and gender; services may require text-only extra fields. | Age limits are inclusive; server-side validation rejects invalid fields. |
+| BR-016 | Terms acceptance and localized arithmetic CAPTCHA remain mandatory and are not sent to Didar. | Terms are plain-text settings per supported locale. |
+| BR-017 | Persian, Arabic, and English booking UI remains supported; WordPress site timezone is authoritative. | Persian is Jalali/Saturday-first; Arabic/English Gregorian/Monday-first; times use 24-hour format. |
+| BR-018 | Changing global start/end/slot length shall prominently warn administrators. | Booked slots retain their time; availability reset rules are applied. |
+| BR-019 | A global scheduling change shall make remaining unbooked slots unavailable on a day with any booked slot; future days without booked slots are cleared for reconfiguration. | Existing booked slots are unchanged. |
+| BR-020 | Doctors/services may be deactivated or deleted even with future booked slots; administrators are responsible for notifying affected customers. | Deactivation preserves configuration/slots but removes new-booking visibility and active holds; deletion removes configuration/unbooked slots but retains a minimal immutable name/slot tombstone until booked time passes. Both warn of impact. |
+| BR-021 | Deal title shall be `رزرو نوبت — {first name} {last name} — {service} — {Jalali YYYY/MM/DD HH:mm}`. | Date/time uses clinic timezone and 24-hour time. |
+| BR-022 | Appointment date/time Deal custom fields shall be separate Deal `TextBox` fields using Jalali Persian-numeral date and 24-hour Persian-numeral time. | Developer mapping records the compatible fields. |
+| BR-023 | A local service-specific field shall not appear publicly until a developer maps it to a compatible Didar Deal custom field. | Every collected field can be stored in Didar. |
+| BR-024 | Required Didar settings shall be complete before saving: base URL, API key, Person/Deal owner ID, pipeline ID, stage ID, and website source ID. | Incomplete configuration prevents booking integration enablement. |
+| BR-025 | The admin calendar shall visually distinguish active holds from available, disabled/unconfigured, and booked/unavailable slots. | An administrator can recognize that a visitor is completing a booking. |
+| BR-026 | If Person creation reports a concurrent duplicate mobile after a no-result lookup, WordPress may perform one fresh lookup and reuse exactly one result. | It then proceeds once to Deal creation; no Deal create is replayed. |
+| BR-027 | The same normalized mobile may hold/book multiple different future appointments. | No local cross-booking limit or history is required. |
+| BR-028 | A confirmed Didar Deal whose booked local-slot update cannot persist shall leave a needs-review locked slot unavailable. | Visitor sees success; admin can only resolve it to booked/unavailable, never reopen it. |
+| BR-029 | Admin calendar edits are committed only by Save. | Navigation warns of unsaved edits; public booking reads last successfully saved availability. |
+| BR-030 | Didar Person lookup, Person creation, and Deal creation shall each have a configurable 15-second timeout. | Timeout releases the slot and never replays Deal creation. |
+| BR-031 | Incident logging for Person/Deal failures may retain only encrypted normalized mobile for manual follow-up, for 30 days. | No other customer field, API key, raw response, or raw error is logged. |
+| BR-032 | Dedicated custom WordPress database tables and database-level atomic constraints shall store/guard scheduling data. | Concurrent requests cannot create more than one active hold/booked state for a capacity-one slot. |
+| BR-033 | Concurrent calendar saves shall reject conflicting stale edits and require reload. | One administrator cannot silently overwrite another's saved availability. |
 
-## Deferred CRM discovery
+## External integration blocker
 
-| ID | Unknown | Constraint until resolved |
-| --- | --- | --- |
-| CRM-D-001 | CRM product and version. | No product-specific design may be assumed. |
-| CRM-D-002 | API, authentication, endpoints, rate limits, webhooks, and sandbox. | No final API mapping or synchronization design may be approved. |
-| CRM-D-003 | Availability query and reservation/appointment creation semantics. | Prevents final concurrent-booking, error, and status designs. |
-| CRM-D-004 | CRM notification triggers and templates. | Confirms the CRM-only notification boundary. |
-
-## Assumptions register
-
-No unstated feature assumptions are approved. Any temporary design choice must be labeled as provisional and traceable to an open question above.
+The documented API uses API-key query authentication and Create Person/Get Person by Mobile/Create Deal/Get Custom Fields endpoints. Clinic-specific settings/keys, custom-field IDs/types, sandbox access, error behavior, and idempotency remain unresolved.
