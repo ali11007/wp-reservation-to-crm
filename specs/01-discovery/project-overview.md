@@ -27,7 +27,7 @@ A guest selects an active service, an active doctor assigned to that service, an
 
 If Didar confirms a Deal but WordPress cannot persist the booked state, the slot stays locked/unavailable, the visitor still sees “appointment booked,” and the admin calendar shows a separate needs-review state. Resolution can only finalize booked/unavailable; it cannot reopen the slot.
 - Persian, Arabic, and English; Persian Jalali presentation, Arabic/English Gregorian presentation, and WordPress site timezone semantics.
-- Restricted administrator-managed Didar API key/base URL, shared Person/Deal owner, pipeline, stage, and mandatory website-source settings; incomplete/disabled integration exposes only a localized booking-unavailable message. Developer-managed custom-field mapping controls whether a local extra field is public.
+- Restricted administrator-managed Didar API key/base URL, shared Person/Deal owner, pipeline, and stage settings; `SourceId` is not used. Incomplete/disabled integration exposes only a localized booking-unavailable message. Developer-managed custom-field mapping controls whether a local extra field is public.
 - Existing security controls, HTTPS/TLS, rate limiting, localized arithmetic CAPTCHA, administrator-managed booking-terms content, and redacted incident logging. Only encrypted normalized mobile may be logged for manual Didar-failure follow-up, for 30 days. One mobile may hold/book multiple different future appointments.
 
 ## Out of scope

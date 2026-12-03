@@ -11,7 +11,7 @@
 5. Final submission requires matching service, doctor, slot, active hold, first/last name/mobile/details, terms, and CAPTCHA.
 6. Person lookup no/one/multiple/failure cases enforce reuse/create/no-Deal sequencing; Person and Deal require non-empty IDs.
 7. `deal_created` marks slot unavailable and shows “appointment booked”; persistence failure yields non-reopenable needs-review lock with same visitor success; no customer/booking row persists.
-8. Failed/unknown Person or Deal operation, including configurable 15-second timeout, releases the slot, offers retry, and never claims success/replays automatically.
+8. Non-2xx, API-error, malformed/missing response, or unknown Person/Deal operation, including configurable 15-second timeout, releases the slot, offers retry, and never claims success/replays automatically; raw Didar content never reaches visitors.
 9. Incomplete Didar settings cannot save/enable; an unmapped local service extra is absent from the public form.
 10. Locale-name completeness, exact grid divisibility, Jalali admin calendar, Persian-numeral title/date/time, Persian gender, Person/Deal mapping gate, duplicate-mobile Person-create race recovery, and multiple future bookings per mobile are covered.
 11. Global grid changes invalidate holds; unsaved calendar drafts never leak to public reads; confirmed Deal/local-persistence failure produces non-reopenable needs-review lock and visitor success.
@@ -20,4 +20,4 @@
 
 ## Blocked integration tests
 
-Sandbox contract tests must prove documented Person lookup/create and Deal-create requests, API-key redaction, actual runtime IDs, custom-field keys/types for all customer/booking data, success proof, errors/timeouts, rate limits, and idempotency/duplicate handling. No mock passes as evidence of Didar support.
+Sandbox contract tests must prove documented Person lookup/create and Deal-create requests, API-key redaction, actual runtime IDs, custom-field keys/types for all customer/booking data, success proof, errors/timeouts, rate limits, stored-mobile-format compatibility, and idempotency/duplicate handling. `04-integrations/didar-sandbox-test-report.md` is the required sanitized evidence record. No mock passes as evidence of Didar support.

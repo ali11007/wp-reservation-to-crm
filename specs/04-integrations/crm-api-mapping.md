@@ -1,13 +1,13 @@
 # Didar API Mapping
 
-**Status:** Partially verified; clinic-specific mapping pending
-**Last updated:** 2026-12-02
+**Status:** Official endpoints verified; clinic-specific mapping and Sandbox behavior pending
+**Last updated:** 2026-12-03
 
-| Plugin operation | Verified Didar operation | Required request/result rule | Remaining input |
+| Plugin operation | Officially documented Didar operation | Required request/result rule | Remaining input |
 | --- | --- | --- | --- |
-| Find Person | `POST /api/contact/getbyphonenumber?apikey=...` | Body contains exact normalized mobile; reuse exactly one `Response[].Id`. | Zero/multiple/error HTTP semantics in sandbox. |
-| Create Person | `POST /api/contact/save?apikey=...` | `Contact.Type=Person`, `LastName`, `OwnerId`; plugin also sends first name and mobile. Require `Response.Id`. | Actual base URL/owner ID and validation/error behavior. |
-| Create Deal | `POST /api/deal/save_v2?apikey=...` | `Title`, `PersonId`, `PipelineId`, `PipelineStageId` required; plugin also sets owner/source and mapped fields. Require `Response.Id`. | Actual IDs, custom fields/types, error/idempotency behavior. |
-| Discover field metadata | `POST /api/customfield/GetCustomfieldList?apikey=...` | Developer identifies non-deleted, `FieldType=Deal`, compatible keys/types for all fixed/published values. | Clinic field inventory and approved map. |
+| Find Person | `POST https://app.didar.me/api/contact/getbyphonenumber?apikey=...` | Body contains stored-format mobile; use exactly one `Response[].Id`. | E.164 compatibility, zero/multiple/error behavior, Sandbox proof. |
+| Create Person | `POST https://app.didar.me/api/contact/save?apikey=...` | `Contact` body; documented required `LastName`/`OwnerId`; use `Type=Person`, first name, mobile. Require `Response.Id`. | Owner ID, duplicate/error behavior, Sandbox proof. |
+| Create Deal | `POST https://app.didar.me/api/deal/save_v2?apikey=...` | Documented required `Title`, `PersonId`, `PipelineId`, `PipelineStageId`; plugin sets owner/fixed mapped fields and omits optional source. Require `Response.Id`. | Owner/pipeline/stage IDs, service-extra maps, validation/timeout/idempotency behavior. |
+| Discover field metadata | `POST https://app.didar.me/api/customfield/GetCustomfieldList?apikey=...` | No body; developer identifies non-deleted, `FieldType=Deal`, compatible keys/types. | Clinic metadata response and approved map. |
 
-The API key is a query parameter in documented calls; implementation must prevent it from appearing in logs, errors, browser traffic, or telemetry. `Deal.Description` is intentionally omitted; title is `رزرو نوبت — {first name} {last name} — {Persian service} — {Jalali Persian-numeral YYYY/MM/DD HH:mm}`. Every fixed customer/booking value and published service extra requires an approved Deal custom-field mapping; a local extra remains unpublished until that mapping exists.
+The API key is a query parameter in documented calls; implementation must prevent it from appearing in logs, errors, browser traffic, or telemetry. A missing/invalid key is documented as HTTP 401, but the exact error body is unknown. `Deal.Description` is intentionally omitted; title is `رزرو نوبت — {first name} {last name} — {Persian service} — {Jalali Persian-numeral YYYY/MM/DD HH:mm}`. Every fixed customer/booking value and published service extra requires an approved Deal custom-field mapping; a local extra remains unpublished until that mapping exists.

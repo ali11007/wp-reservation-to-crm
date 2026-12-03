@@ -13,7 +13,7 @@
 | ADR-007 | Use a server-to-server Didar adapter to resolve/create a Person and create a Deal; no CRM availability/sync/calendar integration. | Confirmed |
 | ADR-008 | Treat confirmed Deal creation as “appointment booked”; mark local slot unavailable. | Confirmed |
 | ADR-009 | Release local slot on Didar failure or ambiguous outcome; do not automatically replay. | Confirmed accepted duplicate-risk policy |
-| ADR-010 | Keep Didar custom-field mapping developer-managed; expose encrypted API/base URL and required owner/pipeline/stage/source IDs as restricted admin settings. | Confirmed |
+| ADR-010 | Keep Didar custom-field mapping developer-managed; expose encrypted API/base URL and required owner/pipeline/stage IDs as restricted admin settings. Omit optional `SourceId`. | Confirmed |
 | ADR-011 | Preserve HTTPS/TLS, encrypted non-autoloaded integration settings, CAPTCHA, rate limiting, redacted logging, and localization decisions. | Preserved |
 | ADR-012 | Reject incomplete required Didar settings; publish service-specific local fields only when developer-mapped to compatible Deal fields. | Confirmed |
 | ADR-013 | Treat confirmed Deal/local-persistence failure as an unavailable needs-review lock and visitor-visible success; permit no release/reopen. | Confirmed |
@@ -22,4 +22,4 @@
 
 ## Pending
 
-Clinic-specific custom-field keys/types, runtime IDs, error semantics, rate limits, sandbox proof, and idempotency remain unresolved. No document treats them as supported.
+Clinic-specific custom-field keys/types, runtime IDs, error semantics, rate limits, Sandbox proof, and idempotency remain unresolved. The official mobile-lookup contract requires the stored format, which may conflict with legacy non-E.164 Person data; this migration/duplicate risk is unresolved. No document treats these behaviors as supported.

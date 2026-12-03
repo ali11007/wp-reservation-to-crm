@@ -10,7 +10,7 @@
 4. Visitor selects a slot; WordPress creates a ten-minute hold.
 5. Visitor supplies valid first/last name, normalized mobile, age, gender, applicable text fields, terms, CAPTCHA, and reviews the booking.
 6. WordPress verifies hold/availability; looks up the Person by mobile; reuses exactly one Person or creates one on no result.
-7. WordPress creates the Deal with configured shared owner/pipeline/stage/website source and developer-mapped custom fields. Title uses the Persian service name and Jalali Persian numerals; date/time are separate Deal `TextBox` fields; description is omitted.
+7. WordPress creates the Deal with configured shared owner/pipeline/stage and developer-mapped custom fields. `SourceId` is omitted. Title uses the Persian service name and Jalali Persian numerals; date/time are separate Deal `TextBox` fields; description is omitted.
 8. A non-empty Deal `Response.Id` marks the slot unavailable and shows “appointment booked.” If that local update fails, the slot remains needs-review locked and the visitor still sees success.
 
 ## WF-002: Hold/availability loss

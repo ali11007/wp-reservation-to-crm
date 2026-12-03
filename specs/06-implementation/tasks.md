@@ -12,9 +12,10 @@
 | AV-002 | Implement expiration, invalidation, end-time cleanup, and availability state transitions. | Final implementation approval required. |
 | AV-003 | Implement saved calendar drafts and non-reopenable needs-review lock recovery state. | Final implementation approval required. |
 | PUB-001 | Build guided public booking flow, local validation, terms/CAPTCHA, and summary. | Initial catalog/terms required. |
-| DIDAR-001 | Record runtime IDs and developer Deal custom-field mapping from documented API metadata. | Blocked by credentials/clinic configuration/sandbox. |
-| DIDAR-002 | Build Person lookup/create then Deal-create adapter and sandbox contract tests. | DIDAR-001 plus approval. |
-| E2E-001 | Verify Person/Deal creation → local slot unavailable and failure/unknown → slot release behavior. | DIDAR-002. |
+| DIDAR-001 | Record runtime IDs and developer Deal custom-field mapping from documented API metadata. | Fixed Deal-field map complete; owner/pipeline/stage IDs remain local configuration. Release 1 has no service-specific extras. See `didar-deal-field-mapping.md`. |
+| DIDAR-002 | Execute Sandbox Person lookup/create and Deal-create contract tests; record sanitized evidence. | Blocked by dedicated test account/credentials; see `didar-sandbox-test-report.md`. |
+| DIDAR-003 | Build Person lookup/create then Deal-create adapter. | DIDAR-001/002 plus explicit implementation approval. |
+| E2E-001 | Verify Person/Deal creation → local slot unavailable and failure/unknown → slot release behavior. | DIDAR-003. |
 | QA-001 | Execute security, concurrency, localization, admin-impact, cleanup, and acceptance tests. | All implementation tasks. |
 
 No task authorizes code until the user approves the final consolidated specification.

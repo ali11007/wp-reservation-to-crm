@@ -15,8 +15,8 @@
 | FR-008 | Collect first name, last name, normalized E.164 mobile, whole-number age, gender, and configured text extras. | Server validates all fields and inclusive eligibility limits. |
 | FR-009 | Require terms acceptance and localized arithmetic CAPTCHA. | Neither value is sent to Didar. |
 | FR-010 | Show a review containing service, doctor, date, and time before submission. | It reflects the held slot. |
-| FR-011 | Resolve a Didar Person: lookup mobile, reuse exactly one result, create Person when absent, and stop safely on multiple/failure/unknown outcomes. | On duplicate-mobile race after create, one new lookup may reuse exactly one result; Person requires non-empty `Response.Id` before Deal creation. |
-| FR-012 | Create a Deal with its required configured Person/owner/pipeline/stage/source data and mapped Deal custom fields. | Title is `رزرو نوبت — {first name} {last name} — {service} — {Jalali YYYY/MM/DD HH:mm}`; description is omitted. |
+| FR-011 | Resolve a Didar Person: lookup E.164 mobile, then for Iranian input only lookup local `09xxxxxxxxx` after an E.164 zero result; reuse exactly one result, create Person when absent, and stop safely on multiple/failure/unknown outcomes. | On duplicate-mobile race after create, one new lookup may reuse exactly one result; Person requires non-empty `Response.Id` before Deal creation. |
+| FR-012 | Create a Deal with its required configured Person/owner/pipeline/stage data and mapped Deal custom fields. | `SourceId` is omitted; title is `رزرو نوبت — {first name} {last name} — {service} — {Jalali YYYY/MM/DD HH:mm}`; description is omitted. |
 | FR-013 | On confirmed Deal `Response.Id`, mark the local slot unavailable and show “appointment booked.” | No local customer/booking record is created. |
 | FR-014 | On Person/Deal failure or ambiguous outcome, release the slot and offer retry. | If another booking succeeds first, the retry reports slot unavailable. |
 | FR-014 | Support Persian, Arabic, English; Jalali/Saturday-first Persian and Gregorian/Monday-first Arabic/English. | All times use 24-hour display and site timezone. |
@@ -24,7 +24,7 @@
 | FR-016 | Allow deactivation and deletion of doctors/services with an impact warning. | Deactivation preserves configuration/slots but removes new-booking visibility; deletion removes configuration and unbooked slots. |
 | FR-017 | Warn prominently before changing global slot length/start/end. | Booked slots stay unchanged; reset rules apply to future availability. |
 | FR-018 | Publish a local service extra only after its stable key has compatible developer-managed Deal-field mapping. | No collected extra lacks a Didar destination. |
-| FR-019 | Validate all required Didar settings before allowing integration configuration to save/enable. | Base URL, API key, owner, pipeline, stage, and website source are mandatory. |
+| FR-019 | Validate all required Didar settings before allowing integration configuration to save/enable. | Base URL, API key, owner, pipeline, and stage are mandatory; `SourceId` is not configured. |
 | FR-020 | Allow one mobile to hold/book multiple distinct future doctor slots. | No cross-booking limit/history is imposed. |
 | FR-021 | Distinguish active holds in the administrator calendar without exposing hold-owner/customer data. | Public UI presents all nonselectable states simply as disabled. |
 | FR-022 | Keep a slot unavailable in a distinct needs-review state when Didar Deal creation is confirmed but persisting booked state fails. | Visitor sees success; only admin finalization to booked/unavailable is allowed. |
