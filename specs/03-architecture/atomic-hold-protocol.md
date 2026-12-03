@@ -17,17 +17,22 @@ All shown statements run on one `$wpdb` connection inside `START TRANSACTION` / 
 
 Partial unique indexes are unavailable on the baseline. The final choice is unique active-hold rows plus slot-row `FOR UPDATE` locking; it is portable, easy to audit, and also protects booking transitions. No generated-column workaround is needed.
 
-## Acquire or reuse a hold
+## Acquire, reuse, or replace a hold
 
-The caller supplies the selected stable `slot_id`, requested doctor UUID, and its context cookie. Server derives `context_hash`; it generates a cryptographically random token only on a successful new/replaced lease.
+The caller supplies the selected stable `slot_id`, requested doctor UUID, its context cookie, and, when it claims a current hold, its raw hold token. Server derives `context_hash`; it generates a cryptographically random token only on a successful new or replacement lease. A replacement never temporarily creates a second hold for a context: `UNIQUE(context_hash)` makes that invalid.
 
-1. Begin. `INSERT ... HoldContext(context_hash, created_at, updated_at) VALUES (...) ON DUPLICATE KEY UPDATE updated_at=updated_at`; then `SELECT ... FROM HoldContext WHERE context_hash=? FOR UPDATE`. This serializes duplicate browser requests.
-2. Read that context's hold `FOR UPDATE`. If expired (`expires_at <= UTC_TIMESTAMP(6)`), delete it and clear `current_slot_id` on the locked context. This is logical expiry even if cron is late.
-3. Lock the requested `DoctorSlot` `FOR UPDATE`; if replacing, lock both old and requested slot rows in ascending binary `slot_id` order. Validate exact doctor, `available` state, `enabled=1`, `starts_at_utc > now`, in-horizon configured grid, active doctor/service/assignment, and current scheduling version. Reject every other state. For the same requested slot, a valid owned hold returns its existing token expiry (the raw token is supplied by the cookie/form and its hash must match); it is not extended or rotated.
-4. Read `SlotHold WHERE slot_id=? FOR UPDATE`. If present and expired, delete it but do not lock/update its other context (it will clear its harmless stale pointer on its next action, or orphan cleanup); this preserves the context-then-slot lock order. If present and owned by another context, rollback `slot_unavailable`.
-5. For a replacement, do **not** remove the old hold yet. First insert the new `SlotHold(slot_id, context_hash, hold_token_hash, expires_at=UTC_TIMESTAMP(6)+INTERVAL 10 MINUTE)` and set the locked context's `current_slot_id` to the new slot. The unique slot index is the final race backstop. Then delete the old hold with `WHERE slot_id=? AND context_hash=? AND hold_token_hash=?`; set old effective state back to available by absence of hold. Commit.
+Every public hold operation uses this order: (1) lock its `HoldContext`; (2) lock every involved `DoctorSlot` in ascending binary `slot_id`; (3) lock the corresponding `SlotHold` rows, also in that slot order. The locked context's `current_slot_id` identifies a possible old slot before hold rows are read. A stale pointer is not proof of ownership.
 
-If the new acquisition fails, rollback preserves the prior valid hold. A replacement is one transaction. Lock order is always context first, then every involved slot ordered by `slot_id`; all paths that need two slot rows use that order. This prevents the A→B/B→A deadlock. A database deadlock/duplicate-key error is rolled back and retried once from step 1; further conflict returns safe `slot_unavailable`/`retry`.
+1. Begin. `INSERT ... HoldContext(context_hash, created_at, updated_at) VALUES (...) ON DUPLICATE KEY UPDATE updated_at=updated_at`; then `SELECT ... FROM HoldContext WHERE context_hash=? FOR UPDATE`. This serializes duplicate browser requests. Read `current_slot_id` from that locked context.
+2. Lock the requested `DoctorSlot` and, when `current_slot_id` is non-NULL and differs, that possible old `DoctorSlot`, in ascending binary `slot_id` order. Lock the hold rows for those slot IDs in the same order. Validate all required booking/scheduling prerequisites for the requested slot: exact doctor, `available` state, `enabled=1`, `starts_at_utc > now`, in-horizon configured grid, active doctor/service/assignment, and current scheduling version. Reject every other state.
+3. Classify the context's hold only after those locks. A row is valid only when its `slot_id` equals the locked context pointer, its `context_hash` equals this context, `expires_at > UTC_TIMESTAMP(6)`, and the supplied raw token hashes to `hold_token_hash`. An unexpired context-owned row with a missing or mismatched claimed token is `hold_invalid`, not a new-acquisition path. A hold row found for the requested slot that is expired is deleted under its slot lock without locking/updating its other context; its stale pointer is harmless and will clear on that context's next action or orphan cleanup. A non-expired requested-slot hold owned by another context causes rollback with `slot_unavailable`.
+4. **Same-slot reuse.** If the context owns a valid hold on the requested slot, return that existing token and expiry. Do not extend or rotate it. Commit without changing the hold.
+5. **Valid cross-slot replacement.** If the context owns a valid hold on a different slot, retain the old row and validate its ownership and expiry under lock. Generate a new token, then atomically move that one row: update its `slot_id` to the requested slot, replace `hold_token_hash`, and set `issued_at` to database UTC now and `expires_at` to database UTC now plus exactly 10 minutes. Require exactly one affected row, then update the locked context's `current_slot_id` to the requested slot and require exactly one affected row. Commit. There is no delete-then-insert, insert-then-delete, or temporary second hold row.
+6. **No valid hold.** If the context has an expired old hold, delete it and clear the locked context pointer before taking the normal new-hold insertion path. If a pointer is stale and no context-owned hold row exists, clear it. Insert exactly one new row for the requested slot, require one affected row, update the context pointer, require one affected row, and commit.
+
+Any unavailable requested slot, failed validation, affected-row mismatch, duplicate-key error, or other replacement failure rolls back the entire transaction. It never releases a previous valid hold as fallback; rollback restores its original slot, token hash, and expiry. A database deadlock is rolled back and retried once from step 1; a further deadlock returns safe `retry`, and a duplicate-key conflict returns `slot_unavailable`.
+
+The slot locks serialize every contender for a requested slot before it can inspect or change that slot's hold. The subsequent hold-row lock and `PRIMARY KEY(slot_id)` independently prevent two hold rows for the slot; `UNIQUE(context_hash)` permits the move because it updates the existing unique-index entry rather than adding another. On MySQL 5.7+/MariaDB 10.3+, the single-row `UPDATE` may briefly require index-record locks for both old and new primary-key values, but all public operations already hold both slot rows first in ascending binary order and lock hold rows only afterward in the same order. Thus an A→B/B→A replacement does not introduce a reverse application lock order or a uniqueness race. InnoDB may still choose a deadlock victim for unavoidable interactions (for example with cleanup); the required rollback-and-bounded-retry rule is the safe resolution, never an unlock of the old hold.
 
 The response contains only a new opaque hold token (or the caller's token confirmed valid), UTC expiry, and display expiry; never `context_hash`, owner identity, or other hold details. Cookie SameSite/secure binding and token hash comparison mean a different context cannot reuse it. A stale release includes slot ID and token; `DELETE ... WHERE slot_id=? AND context_hash=? AND hold_token_hash=?` protects a newer lease.
 
@@ -37,7 +42,7 @@ Explicit cancel/change releases in a transaction after locking `HoldContext`, th
 
 Administrative invalidation locks affected slot rows in ascending ID, deletes their holds, then changes durable configuration/status in the same transaction. It deliberately does **not** lock or update hold-context rows: public paths lock context then slot, and reversing that order would deadlock. A context whose pointer references a deleted hold is harmless and clears it on its next context-serialized action; orphan contexts are later deleted only when no hold references them. Doctor/service deactivation, assignment removal, global grid change, and slot disablement all use this operation. Plugin deactivation stops routes; it does not delete data or relax a lock. Reactivation applies normal expiry/recovery before publishing availability.
 
-Cleanup deletes holds in bounded batches where `expires_at <= UTC_TIMESTAMP(6)`, locking the hold/slot but not context (same lock-order rule); it subsequently removes orphan context rows only when `NOT EXISTS` a hold for that context. It is an optimization; acquisition always ignores/deletes an expired hold. Cleanup must never touch an unexpired hold.
+Cleanup deletes holds in bounded batches where `expires_at <= UTC_TIMESTAMP(6)`, locking the affected slot rows in ascending ID before their hold rows, but never locking contexts (same lock-order rule); it subsequently removes orphan context rows only when `NOT EXISTS` a hold for that context. It is an optimization; acquisition always ignores/deletes an expired hold. Cleanup must never touch an unexpired hold.
 
 ## Booking commit lease and Didar
 
@@ -50,14 +55,67 @@ On a definitely failed/ambiguous Didar sequence (including timeout), the worker 
 ## SQL-shaped pseudocode
 
 ```sql
--- Target-slot serialization, after context serialization and expiry cleanup
-SELECT * FROM wp_mc_doctor_slots WHERE slot_id IN (:old,:new) ORDER BY slot_id FOR UPDATE;
-SELECT * FROM wp_mc_slot_holds WHERE slot_id=:new FOR UPDATE;
+-- Acquire/reuse/replace.  Every error below issues ROLLBACK.
+START TRANSACTION;
+INSERT INTO wp_mc_hold_contexts(context_hash,created_at,updated_at)
+VALUES (:ctx,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+ON DUPLICATE KEY UPDATE updated_at=updated_at;
+SELECT current_slot_id INTO :old FROM wp_mc_hold_contexts
+WHERE context_hash=:ctx FOR UPDATE;                         -- context first
+SELECT UTC_TIMESTAMP(6) INTO :now;
+
+-- :lock_ids is :new plus non-NULL :old, de-duplicated and sorted as binary slot_id.
+SELECT * FROM wp_mc_doctor_slots WHERE slot_id IN (:lock_ids)
+ORDER BY slot_id FOR UPDATE;                                -- all slots second
+-- Require every requested lock row; validate :new prerequisites while locked.
+SELECT * FROM wp_mc_slot_holds WHERE slot_id IN (:lock_ids)
+ORDER BY slot_id FOR UPDATE;                                -- hold rows last
+
+-- If a requested-slot row belongs to another context and is unexpired: ROLLBACK slot_unavailable.
+-- If it is expired, delete it while :new remains locked and require ROW_COUNT() = 1;
+-- do not update its other context.  Validate any :old row is exactly
+-- (:old,:ctx,HASH(:presented_old_token)) and expires_at > :now; an unexpired
+-- token mismatch is hold_invalid and rolls back, never a new acquisition.
+
+-- IF same valid hold and :old = :new: return existing token/expiry; COMMIT; RETURN; no UPDATE.
+
+-- ELSE IF valid replacement and :old <> :new.  :replacement_token_hash is freshly generated.
+UPDATE wp_mc_slot_holds
+SET slot_id=:new,
+    hold_token_hash=:replacement_token_hash,
+    issued_at=:now,
+    expires_at=DATE_ADD(:now,INTERVAL 10 MINUTE)
+WHERE slot_id=:old AND context_hash=:ctx
+  AND hold_token_hash=HASH(:presented_old_token)
+  AND expires_at > :now;
+-- Require ROW_COUNT() = 1; otherwise ROLLBACK hold_expired/hold_invalid.
+UPDATE wp_mc_hold_contexts
+SET current_slot_id=:new, updated_at=:now
+WHERE context_hash=:ctx AND current_slot_id=:old;
+-- Require ROW_COUNT() = 1; otherwise ROLLBACK.
+COMMIT;
+-- RETURN. The following branch is mutually exclusive and runs instead of this one.
+
+-- ELSE (no context-owned unexpired old hold): if an expired matching old row exists, delete it
+-- and require ROW_COUNT() = 1, then clear the locked context pointer and require
+-- ROW_COUNT() = 1. A stale pointer with no context-owned row is cleared the same way.
+-- Then use this normal insertion path (same transaction):
+DELETE FROM wp_mc_slot_holds
+WHERE slot_id=:old AND context_hash=:ctx AND expires_at <= :now;
+-- Execute only for the identified expired-old-row branch; require ROW_COUNT() = 1.
+UPDATE wp_mc_hold_contexts
+SET current_slot_id=NULL, updated_at=:now
+WHERE context_hash=:ctx AND current_slot_id=:old;
+-- Require ROW_COUNT() = 1 before the insertion branch.
 INSERT INTO wp_mc_slot_holds(slot_id,context_hash,hold_token_hash,issued_at,expires_at)
-VALUES (:new,:ctx,:token,UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 10 MINUTE));
--- unique(slot_id), unique(context_hash) are mandatory
-UPDATE wp_mc_hold_contexts SET current_slot_id=:new, updated_at=UTC_TIMESTAMP(6) WHERE context_hash=:ctx;
-DELETE FROM wp_mc_slot_holds WHERE slot_id=:old AND context_hash=:ctx AND hold_token_hash=:old_token;
+VALUES (:new,:ctx,:new_token_hash,:now,DATE_ADD(:now,INTERVAL 10 MINUTE));
+-- Require ROW_COUNT() = 1; duplicate-key/error => ROLLBACK.
+UPDATE wp_mc_hold_contexts
+SET current_slot_id=:new, updated_at=:now
+WHERE context_hash=:ctx;
+-- Require ROW_COUNT() = 1; otherwise ROLLBACK.
+COMMIT;
+-- RETURN.
 ```
 
 ```sql

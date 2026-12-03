@@ -10,10 +10,13 @@ All concurrency tests run against the supported oldest server (MySQL 5.7 and Mar
 | --- | --- | --- |
 | H1: S available | A and B simultaneously acquire S; release barrier together. | Exactly one `slot_holds(S, winner)`; loser `slot_unavailable`; S effective held. Capacity-one / one hold. |
 | H2: S,T available | Two simultaneous acquire requests from A, one for S and one T. | Context serialization leaves exactly one A hold (the request committing last); no duplicate context row/hold. One context only. |
-| H3: A holds S, T available; B targets T | A replacement S→T pauses after locking A and slots; B acquires T. | If B wins, A transaction rolls back and retains S; if A wins, S hold is removed and B loses. Never zero A holds due to failed replacement. |
+| H3: replacement success — A holds S, T available, and no context holds T | A replaces S→T in one transaction. | Exactly one hold row exists for A, at T; its token hash and expiry are newly set; S is available; T is held; `PRIMARY KEY(slot_id)` and `UNIQUE(context_hash)` remain satisfied. |
+| H3a: replacement failure — A holds S; T is unavailable or validly held by B | A attempts S→T. | Fail/rollback. A still has its original S row with unchanged token hash and expiry; no A hold row was inserted or deleted; B's T row/state is unchanged. |
+| H3b: concurrent replacement — A holds S, B holds T, U is available | On independent database connections, synchronize A:S→U and B:T→U immediately before the documented lock sequence. | At most one replacement succeeds. The loser retains its original valid hold; each context has at most one hold, each slot at most one hold, and no partial replacement exists. |
+| H3c: expired previous hold — A's hold on S is expired by database UTC; T is available | A requests T. | Expired S row does not block; it is removed under the documented locks, A gets one new T hold, and A's context pointer is T. |
 | H4: S has A hold expiring at database now | B acquire begins while expiry cleanup begins. | Whichever locks first removes/observes expired A row; B succeeds once. No expired row blocks. |
 | H5: S has valid A hold | Cleanup runs concurrently with B acquire. | Cleanup does not delete valid row; B loses. |
-| H6: A's old a1 was released then A has new a2 on S | Send stale release a1. | `DELETE` affects zero rows; a2 remains. Stale release safety. |
+| H6: stale release after replacement — A replaces S with T and receives new token a2 | Send release with old slot S and old token a1. | `DELETE` affects zero rows; A's new T hold with a2 remains. Stale release safety. |
 | H7: S held by A | Admin disables S in invalidation transaction. | Hold/context pointer removed; S unavailable; A submit is lost. |
 | H8: A holds S; global grid revision changes | Apply global transaction. | A hold removed; current schedule and every affected calendar revision incremented; public S disabled/reset per booked-day rule. |
 | H9: A hold expires in one second | Begin booking before expiry, commit start-booking transaction, then wait past expiry. | S `booking_in_progress`, hold deleted; B cannot acquire. |
