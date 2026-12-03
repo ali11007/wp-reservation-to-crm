@@ -1,6 +1,6 @@
 # Technology Decisions
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-03
 
 | ID | Decision | Status |
 | --- | --- | --- |
@@ -19,6 +19,10 @@
 | ADR-013 | Treat confirmed Deal/local-persistence failure as an unavailable needs-review lock and visitor-visible success; permit no release/reopen. | Confirmed |
 | ADR-014 | Use database-level atomic constraints/transactions for capacity-one holds and booked states; reject concurrent stale calendar saves. | Confirmed |
 | ADR-015 | Use configurable 15-second timeout for Person lookup/create and Deal creation; no automatic Deal replay. | Confirmed |
+| ADR-016 | Support MySQL 5.7+/MariaDB 10.3+ InnoDB; use locked capacity rows plus unique active-hold rows instead of partial indexes or application locks. | Confirmed |
+| ADR-017 | Convert a valid visitor hold to a 120-second database-backed booking commit lease before Didar HTTP; expiry/crash with unknown external outcome becomes needs-review locked. | Confirmed |
+| ADR-018 | Version complete saved calendars per doctor and global scheduling separately; save by optimistic compare-and-swap with no partial merge/no-op increment. | Confirmed |
+| ADR-019 | Persist private server-side drafts per administrator and browser tab for seven idle days; drafts never affect public availability. | Confirmed |
 
 ## Pending
 

@@ -1,6 +1,6 @@
 # Appointment Workflows
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-03
 
 ## WF-001: Successful booking
 
@@ -9,13 +9,13 @@
 3. WordPress renders every local grid slot for today plus the next 29 calendar dates; only available slots are selectable.
 4. Visitor selects a slot; WordPress creates a ten-minute hold.
 5. Visitor supplies valid first/last name, normalized mobile, age, gender, applicable text fields, terms, CAPTCHA, and reviews the booking.
-6. WordPress verifies hold/availability; looks up the Person by mobile; reuses exactly one Person or creates one on no result.
+6. WordPress verifies the exact unexpired hold/availability and atomically converts it to a database-backed `booking_in_progress` commit lease before looking up the Person by mobile; it reuses exactly one Person or creates one on no result.
 7. WordPress creates the Deal with configured shared owner/pipeline/stage and developer-mapped custom fields. `SourceId` is omitted. Title uses the Persian service name and Jalali Persian numerals; date/time are separate Deal `TextBox` fields; description is omitted.
-8. A non-empty Deal `Response.Id` marks the slot unavailable and shows “appointment booked.” If that local update fails, the slot remains needs-review locked and the visitor still sees success.
+8. A non-empty Deal `Response.Id` marks the slot booked and shows “appointment booked.” If local update fails/interruption prevents confirmation, the already-unavailable commit lease recovers to needs-review locked and the visitor still sees success.
 
 ## WF-002: Hold/availability loss
 
-If the hold expires, is invalidated by service/doctor/assignment/grid change, or another visitor/admin makes the slot unavailable, submission is rejected safely and the visitor must choose another slot.
+If the hold expires, is invalidated by service/doctor/assignment/grid change, or another visitor/admin makes the slot unavailable, submission is rejected safely and the visitor must choose another slot. Once submit has atomically begun booking, a later visitor cannot reclaim it.
 
 ## WF-003: Didar failure or ambiguity
 

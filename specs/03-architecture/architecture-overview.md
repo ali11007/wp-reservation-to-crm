@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-03
 
 WordPress is the appointment application: dedicated custom database tables store/administer doctors, services, assignments, global grid settings, slots, temporary holds, and required tombstones. The public UI reads saved local data only. Didar is a server-to-server destination for Person resolution/creation and one new Deal after local validation; it has no availability or configuration responsibility.
 
@@ -16,6 +16,8 @@ flowchart LR
  DIDAR --> CRM[Didar CRM]
 ```
 
-Database-level atomic constraints grant one ten-minute hold per browser/form context for a capacity-one doctor slot and validate it just before external calls. The Didar adapter uses configurable 15-second timeouts to look up normalized E.164 mobile, reuse exactly one Person or create one, then create the Deal. Confirmed non-empty Deal ID changes the slot to unavailable. A persistence failure after confirmation becomes needs-review locked but still yields visitor success. Other failure/ambiguity releases the slot. WordPress keeps no customer/booking record after that result.
+InnoDB row locks and unique constraints grant one ten-minute hold per browser/form context for a capacity-one doctor slot. Before HTTP, the hold atomically becomes a 120-second database-backed `booking_in_progress` commit lease, so expiry cannot hand the slot to another visitor during Didar work. A confirmed non-empty Deal ID marks the slot booked; failed local persistence/interruption remains unavailable and recovers to non-reopenable `needs_review_locked`. The exact protocol is [Atomic Slot Hold and Booking-Commit Protocol](atomic-hold-protocol.md); state semantics are in [Slot State Machine](slot-state-machine.md).
+
+Saved calendars are per-doctor complete-grid resources with optimistic revisions; global scheduling has a separate revision. Stale saves fail atomically and never merge. Server-side per-user/per-tab drafts are private and never feed public availability; see [Calendar Versioning and Draft Persistence](calendar-versioning.md).
 
 The documented Didar endpoints/authentication/payload shape are isolated behind the adapter; clinic-specific IDs/custom field mapping, sandbox evidence, error semantics, and idempotency remain blocked. No synchronization, CRM calendar lookup, or CRM appointment lifecycle is designed.
