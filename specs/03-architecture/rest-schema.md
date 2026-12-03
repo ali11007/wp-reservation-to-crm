@@ -1,15 +1,15 @@
 # REST Schema to the Didar Adapter Boundary
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-03
 
-Public data uses ISO Gregorian date/time values with the WordPress site timezone; Jalali is presentation-only.
+Public machine data uses Gregorian ASCII `YYYY-MM-DD`/`HH:mm` local grid fields and UTC instants as ISO 8601 values with `Z` (never timezone-free timestamps). Local values are interpreted only in the validated WordPress IANA timezone; Jalali is presentation/input conversion only. The complete contract is [timezone/date handling](timezone-and-date-handling.md).
 
 | Endpoint | Input | Safe output |
 | --- | --- | --- |
 | `GET /services` | none | Active local services. |
 | `GET /services/{serviceId}/doctors` | allowlisted service ID | Active assigned doctors. |
-| `GET /doctors/{doctorId}/slots` | allowlisted doctor ID; today plus 29-date horizon | Every local grid slot normalized as `selectable` or `disabled`. |
-| `POST /holds` | selected local slot ID | Opaque hold ID and expiry, maximum ten minutes. |
+| `GET /doctors/{doctorId}/slots` | allowlisted doctor ID; today plus 29-date horizon | Every local grid slot normalized as `selectable` or `disabled`, with `localDate`, `localStartTime`, `siteTimezone` (IANA), and explicit UTC `startsAt`/`endsAt` where exposed. |
+| `POST /holds` | selected local slot ID | Opaque hold ID and expiry as explicit UTC ISO instant, maximum ten minutes. |
 | `POST /captcha` | locale | Existing localized CAPTCHA response. |
 | `POST /bookings` | service ID, doctor ID, slot ID, hold ID, customer `{firstName,lastName,mobile,age,gender,extras}`, CAPTCHA, terms accepted | `{"submission":"booked"}` only after non-empty Didar Deal ID. |
 

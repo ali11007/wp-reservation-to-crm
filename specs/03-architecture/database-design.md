@@ -1,7 +1,7 @@
 # Data Model and Storage Design
 
 **Last updated:** 2026-12-03
-**Normative protocols:** [atomic holds](atomic-hold-protocol.md), [calendar versioning/drafts](calendar-versioning.md), and [slot state machine](slot-state-machine.md).
+**Normative protocols:** [atomic holds](atomic-hold-protocol.md), [calendar versioning/drafts](calendar-versioning.md), [slot state machine](slot-state-machine.md), and [timezone/date handling](timezone-and-date-handling.md).
 
 ## Platform, migration, and relationship policy
 
@@ -9,7 +9,7 @@ Release 1 supports MySQL 5.7+ or MariaDB 10.3+, with **InnoDB** required for eve
 
 `dbDelta()` may create simple tables/indexes but is not relied on for foreign keys, drops/renames, data backfills, or complex alters. `mc_schema_version` is an integer option. `mc_schema_migrations(version PK, applied_at DATETIME(6), checksum CHAR(64))` records ordered, idempotent explicit upgrades. Do not declare database foreign keys: WordPress prefix/multisite migration and `dbDelta()` make application-managed UUID relationships the deliberate policy. Parent existence is validated in the same transaction; deletion is an ordered domain operation, never cascade.
 
-All instants are UTC `DATETIME(6)`. Slots additionally retain site-timezone-derived `local_date`/`local_start_time` for grid queries; UI/Jalali formatting is outside SQL. UUIDs are `BINARY(16)` in RFC-4122 network-byte-order and APIs use canonical strings. `BIGINT UNSIGNED` WP user IDs are application-managed relationships. No table stores customer/patient information, Deal IDs/payloads, or permanent booking history.
+All instants are UTC `DATETIME(6)` interpreted explicitly at every boundary. Slots additionally retain WordPress-site-timezone-derived Gregorian `local_date`/`local_start_time` for grid queries; UI/Jalali formatting is outside SQL. `site_timezone` is a validated mirror of—not a competing authority with—the WordPress IANA timezone. The full contract, including DST and database-session UTC policy, is [timezone/date handling](timezone-and-date-handling.md). UUIDs are `BINARY(16)` in RFC-4122 network-byte-order and APIs use canonical strings. `BIGINT UNSIGNED` WP user IDs are application-managed relationships. No table stores customer/patient information, Deal IDs/payloads, or permanent booking history.
 
 ## Complete tables
 
@@ -35,7 +35,7 @@ Unless individually stated, every listed timestamp is `DATETIME(6) NOT NULL`, UU
 | `mc_doctors` | `doctor_id BINARY(16) PK`; `name_fa/name_ar/name_en VARCHAR(191) NOT NULL`; `is_active TINYINT(1) NOT NULL DEFAULT 1`; `created_at/updated_at DATETIME(6) NOT NULL`; `KEY active(is_active)`. | Immutable generated ID. Deactivation preserves config; deletion creates required tombstones then removes configuration/unbooked slots. |
 | `mc_services` | `service_id BINARY(16) PK`; 3 names; `is_active`; `gender_rule ENUM('any','male','female') NOT NULL`; `min_age/max_age SMALLINT UNSIGNED NULL`; `fields_json LONGTEXT NOT NULL`; timestamps; `KEY active`. Application validation ensures age range/canonical keys. | Service configuration only. |
 | `mc_service_doctors` | `service_id BINARY(16) NOT NULL`, `doctor_id BINARY(16) NOT NULL`, timestamps; `PRIMARY KEY(service_id,doctor_id)`, `KEY doctor_service(doctor_id,service_id)`. | Application-managed M:N; removal locks/invalidate affected holds. |
-| `mc_scheduling_settings` | `settings_id TINYINT UNSIGNED PK` (must be 1); `duration_minutes TINYINT UNSIGNED`; `day_start/day_end TIME`; `site_timezone VARCHAR(64)`; `revision BIGINT UNSIGNED NOT NULL DEFAULT 1`; timestamps. | Singleton grid authority; app validates 30–90/minute/divisibility rules. |
+| `mc_scheduling_settings` | `settings_id TINYINT UNSIGNED PK` (must be 1); `duration_minutes TINYINT UNSIGNED`; `day_start/day_end TIME`; `site_timezone VARCHAR(64)`; `revision BIGINT UNSIGNED NOT NULL DEFAULT 1`; timestamps. | Singleton grid authority except `site_timezone`, which is a validated WordPress-IANA mirror/fingerprint used to detect changes; app validates 30–90/minute/divisibility and the authoritative timezone contract. |
 | `mc_booking_terms_settings` | `settings_id TINYINT UNSIGNED PK`; `terms_fa/terms_ar/terms_en LONGTEXT NOT NULL`; timestamps. | Plain text; no acceptance storage. |
 | `mc_calendar_revisions` | `doctor_id BINARY(16) PK`; `revision BIGINT UNSIGNED NOT NULL DEFAULT 1`; `scheduling_revision BIGINT UNSIGNED NOT NULL`; `updated_by_user_id BIGINT UNSIGNED NULL`; `updated_at DATETIME(6)`; `KEY revision(revision)`. | Optimistic version resource. |
 | `mc_doctor_slots` | `slot_id BINARY(16) PK`; `doctor_id BINARY(16) NOT NULL`; `local_date DATE`; `local_start_time TIME`; `starts_at_utc/ends_at_utc DATETIME(6)`; `state ENUM('available','unavailable','booking_in_progress','booked','needs_review_locked') NOT NULL`; `enabled TINYINT(1) NOT NULL DEFAULT 1`; nullable `commit_token_hash BINARY(32)`, `commit_started_at/commit_expires_at DATETIME(6)`; timestamps. `UNIQUE(doctor_id,starts_at_utc)`, `KEY public(doctor_id,local_date,enabled,state,local_start_time)`, `KEY past(ends_at_utc)`, `KEY commit_expiry(state,commit_expires_at)`. | Capacity row. App validates time/grid values. Future terminal state cannot be deleted. |
@@ -50,6 +50,6 @@ Unless individually stated, every listed timestamp is `DATETIME(6) NOT NULL`, UU
 
 ## Query, transaction, cleanup contract
 
-Public reads query only selected active doctor slots with `local_date BETWEEN clinic_today AND clinic_today+29`, indexed by `public`, and reduce all non-available/held states to disabled. Admin loads use doctor/date. Cleanup uses `expiry`, `commit_expiry`, `past`, and tombstone expiry indexes in small ordered batches.
+Public reads query only selected active doctor slots with `local_date BETWEEN clinic_today AND clinic_today+29`, indexed by `public`, and reduce all non-available/held states to disabled. `clinic_today` and the UTC instant filter are captured once per request under the timezone/date contract. Admin loads use doctor/date. Cleanup uses `expiry`, `commit_expiry`, `past`, and tombstone expiry indexes in small ordered batches.
 
 Expiry correctness never depends on WP-Cron: acquisition/booking validate UTC timestamps under locks. Cron/server cron only performs idempotent physical cleanup/recovery. Batches recheck predicates under row lock, commit promptly (target <100 ms local transaction), never span Didar HTTP, retry a deadlock once, and use fixed bounded batches (for example 100). They never delete an unexpired hold, a future booked/unavailable/needs-review slot, or a calendar revision needed for conflict detection.

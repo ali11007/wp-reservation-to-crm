@@ -53,3 +53,36 @@ All concurrency tests run against the supported oldest server (MySQL 5.7 and Mar
 5. Retain existing integration tests: Person lookup no/one/multiple/failure, response ID checks, Deal mapping, 15-second timeouts, no automatic replay, localization, CAPTCHA, authorization, encrypted settings, and redacted logs.
 
 Sandbox contract tests remain blocked by verified Didar credentials/runtime IDs and must be recorded in `04-integrations/didar-sandbox-test-report.md`; mocks do not prove Didar support.
+
+## Stage 3 timezone and date matrix
+
+The following are repeatable specification tests for the authoritative [timezone/date contract](../03-architecture/timezone-and-date-handling.md). They are not claims that CI, runtime, or Didar Sandbox tests have been executed. Use a transition-bearing fixture zone such as `America/New_York` only as a test fixture; it is not a clinic configuration. For deterministic cases, freeze database `UTC_TIMESTAMP(6)`/the test clock and configure the WordPress timezone explicitly.
+
+| ID | Fixture and operation | Expected assertion |
+| --- | --- | --- |
+| TZ-01 | Persist `2030-01-15T14:00:00.123456Z` in every representative instant column; retrieve through SQL/PHP/API. | Exact UTC instant and six-digit microseconds round-trip; no PHP/global/session timezone changes it. |
+| TZ-02 | Set PHP default timezone and OS/container timezone to a value different from WordPress `America/New_York`; create/read a local slot. | Slot conversion/projection follows WordPress only. |
+| TZ-03 | Start a plugin database connection with non-UTC session timezone. | Plugin sets and verifies `@@session.time_zone = '+00:00'` before scheduling query; failure safely prevents a write. |
+| TZ-04 | Configure WordPress with valid IANA zone. | Scheduling proceeds and mirror equals the validated `wp_timezone_string()` value. |
+| TZ-05 | Configure missing/malformed WordPress timezone. | Public availability/holds/bookings and admin calendar writes are refused with configuration-required state; no instant changes. |
+| TZ-06 | Configure WordPress only with fixed `gmt_offset` (including its synthesized offset timezone string). | Scheduling is refused with IANA remediation; existing rows are untouched. |
+| TZ-07 | Freeze instant just before site-local midnight, then just after midnight. | Each request captures one UTC now/local today; horizon is respectively `[today,today+29]` with no mixed-date result. |
+| TZ-08 | With local today `2030-01-15`, query/select dates Jan 15 through Feb 13 and Feb 14. | Jan 15 and Feb 13 are included; Feb 14 is absent: 30 local dates, not 720 hours. |
+| TZ-09 | Use a slot whose UTC date differs from its site-local date. | Indexed `local_date` selects it for the correct local calendar date; instant remains UTC. |
+| TZ-10 | Attempt a known spring-forward nonexistent local time (for fixture zone, `2030-03-10 02:30`). | Grid omits it; save/hold rejects it; no normalization to 03:30 occurs and admin receives DST-gap indication. |
+| TZ-11 | Attempt a known fall-back repeated local time (fixture, `2030-11-03 01:30`). | Grid omits it; save/hold rejects it; neither earlier nor later instant is silently selected. |
+| TZ-12 | Generate all grid candidates on the fixture spring transition date. | Exactly the valid candidates remain on the 23-hour local date; UTC offsets either side are correct. |
+| TZ-13 | Generate all grid candidates on the fixture autumn transition date. | Repeated candidates are omitted on the 25-hour local date; other candidates map correctly. |
+| TZ-14 | Parse valid and invalid Jalali leap-year dates, including Esfand 30; parse Gregorian Feb 29 in leap/non-leap years. | Valid dates convert; invalid calendar dates reject before timezone conversion. |
+| TZ-15 | Jalali input → Gregorian site-local date/time → unique UTC instant → local conversion → Jalali display. | Original valid Jalali date/time returns unchanged in presentation; numeral shaping is independent. |
+| TZ-16 | Format a UTC slot in all UI/admin/REST/log paths without a timezone migration. | `starts_at_utc` is unchanged; REST instant has `Z`; local/Jalali strings are display only. |
+| TZ-17 | Change WordPress timezone when no future slots, holds, terminal rows, or drafts exist; run confirmed migration. | Mirror and scheduling revision update atomically; no UTC instant is changed. |
+| TZ-18 | Change timezone with future available/unavailable slots. | Direct mismatch gates scheduling; preview lists projection changes; confirmed UTC-preserving migration rebuilds local columns, preserves instants/states, invalidates holds if any, and increments global/affected doctor revisions once. |
+| TZ-19 | Change timezone with active holds. | Preview warns; migration invalidates exact holds in its transaction; old tokens cannot book afterwards. |
+| TZ-20 | Attempt migration with `booking_in_progress` slot. | Migration is blocked until worker finalization/recovery; no commit lease is modified. |
+| TZ-21 | Change timezone with future booked slots and with `needs_review_locked` slots. | Preview separates both; migration preserves UTC instants and terminal states even outside new grid; no reopening/deletion. |
+| TZ-22 | Change timezone with calendar drafts. | Preview warns and confirmed migration deletes/invalidates drafts in the same transaction; drafts never publish. |
+| TZ-23 | Inject validation/write failure during controlled migration. | Transaction rolls back slots, projections, revisions, holds, and drafts; WordPress/mirror mismatch gate remains active; no halfway publication. |
+| TZ-24 | Build a Didar Deal for one slot and inspect title, appointment-date, and appointment-time fields. | All derive from the same UTC instant converted to WordPress site timezone; date is Jalali Persian numerals, time is independent 24-hour Persian numerals; no claim of Didar timestamp/zone storage. |
+| TZ-25 | Inspect every API response carrying an instant, including hold expiry. | Each machine instant has explicit `Z`/offset; no timezone-free timestamp is emitted. |
+| TZ-26 | Run expiry/past cleanup around a UTC/local-date mismatch and local midnight. | Only UTC expiry/`ends_at_utc` predicates remove rows; a future local appointment is never deleted based on `local_date`. |

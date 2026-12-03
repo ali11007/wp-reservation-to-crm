@@ -9,6 +9,8 @@ Every value collected by WordPress must have a developer-managed map to an activ
 
 The clinic metadata response confirms the following active, non-deleted Deal fields. All have empty `ExcludedPipeLineIds` and `RequiredPipeLineStageIds`; all are optional in Didar. `ShowInAddDeal: false` is UI visibility metadata only and does **not** prove API writability. Runtime keys are documented here by explicit clinic approval; they are configuration identifiers, not credentials.
 
+For appointment title/date/time, first convert the slot UTC instant to the validated WordPress site timezone, then derive its local Gregorian date/time, convert only the date to Jalali, and apply Persian numerals as final formatting. The title and both fields must use that one derived appointment value. They are Didar display strings, not timestamp/offset fields; see [timezone/date handling](../03-architecture/timezone-and-date-handling.md) for the limitation.
+
 | Local value | Didar field metadata | Required representation | Actual field ID / key | Status |
 | --- | --- | --- | --- | --- |
 | First name | `نام`; Deal `TextBox`; active | Submitted text | `7fee86eb-ae30-4ef2-b8dc-aa4c0cae44a4` / `Field_8783_0_23` | Metadata verified; write untested |

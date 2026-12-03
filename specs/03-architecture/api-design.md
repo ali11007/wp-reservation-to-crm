@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-03
 
-All public routes remain under `/wp-json/mahan-clinic/v1/` and use safe localized envelopes, form-token/cookie binding, origin checks, HTTPS, rate limits, and server validation.
+All public routes remain under `/wp-json/mahan-clinic/v1/` and use safe localized envelopes, form-token/cookie binding, origin checks, HTTPS, rate limits, and server validation. Instant fields are explicit UTC ISO 8601 values; local dates/times are separate values in the validated WordPress IANA timezone. See [timezone/date handling](timezone-and-date-handling.md).
 
 | Route purpose | Method | Local responsibility |
 | --- | --- | --- |
