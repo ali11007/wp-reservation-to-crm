@@ -3,6 +3,11 @@
 **Status:** Documentation planning only
 **Last updated:** 2026-12-03
 
+The dependency-aware execution backlog is now maintained in
+[Implementation Breakdown](implementation-breakdown.md). This register remains a
+historical high-level index; use the breakdown's `IMP-*` tasks, dependencies, and
+acceptance criteria for implementation ordering.
+
 | ID | Task | Status / dependency |
 | --- | --- | --- |
 | DOC-001 | Complete requirements interview and final cross-spec review. | Complete; implementation authorization remains separate. |
