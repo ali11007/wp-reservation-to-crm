@@ -1,0 +1,21 @@
+{
+	"name": "mahan-clinic-booking",
+	"version": "0.1.0",
+	"description": "Build and test tooling baseline for the Mahan Clinic WordPress booking plugin.",
+	"private": true,
+	"dependencies": {
+		"@wordpress/element": "^6.16.0",
+		"@wordpress/i18n": "^5.16.0"
+	},
+	"devDependencies": {
+		"@wordpress/scripts": "^30.26.2"
+	},
+	"scripts": {
+		"build": "wp-scripts build --webpack-src-dir=assets/src --output-path=assets/build",
+		"start": "wp-scripts start --webpack-src-dir=assets/src --output-path=assets/build",
+		"lint:js": "wp-scripts lint-js --no-error-on-unmatched-pattern assets/src tests/js",
+		"lint:js:fix": "wp-scripts lint-js --no-error-on-unmatched-pattern --fix assets/src tests/js",
+		"lint:pkg-json": "wp-scripts lint-pkg-json",
+		"test:js": "wp-scripts test-unit-js --config=jest.config.js"
+	}
+}

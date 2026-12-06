@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<ruleset name="Mahan Clinic Booking Coding Standards">
+    <description>WordPress Coding Standards with PSR-4 file-naming compatibility.</description>
+
+    <arg name="extensions" value="php"/>
+    <arg value="ps"/>
+    <arg name="colors"/>
+    <arg name="basepath" value="."/>
+
+    <file>src</file>
+    <file>tests</file>
+
+    <exclude-pattern>/vendor/*</exclude-pattern>
+    <exclude-pattern>/node_modules/*</exclude-pattern>
+    <exclude-pattern>/tmp/*</exclude-pattern>
+
+    <rule ref="WordPress-Core">
+        <!-- ADR-001 mandates Composer PSR-4 autoloading. -->
+        <exclude name="WordPress.Files.FileName.InvalidClassFileName"/>
+        <exclude name="WordPress.Files.FileName.NotHyphenatedLowercase"/>
+        <exclude name="Universal.Arrays.DisallowShortArraySyntax"/>
+        <exclude name="Generic.Arrays.DisallowShortArraySyntax"/>
+    </rule>
+
+    <rule ref="WordPress-Extra">
+        <exclude name="WordPress.Files.FileName.InvalidClassFileName"/>
+        <exclude name="WordPress.Files.FileName.NotHyphenatedLowercase"/>
+        <exclude name="Universal.Arrays.DisallowShortArraySyntax"/>
+        <exclude name="Generic.Arrays.DisallowShortArraySyntax"/>
+    </rule>
+
+    <rule ref="WordPress-Docs"/>
+
+    <rule ref="WordPress.DB.DirectDatabaseQuery">
+        <exclude-pattern>/tests/*</exclude-pattern>
+    </rule>
+
+    <rule ref="WordPress.DB.RestrictedFunctions">
+        <exclude-pattern>/tests/*</exclude-pattern>
+    </rule>
+</ruleset>

@@ -1,0 +1,47 @@
+{
+    "name": "mahan-clinic/wp-reservation-to-crm",
+    "description": "Mahan Clinic WordPress reservation-to-Didar-CRM plugin baseline.",
+    "type": "wordpress-plugin",
+    "license": "proprietary",
+    "require": {
+        "php": ">=7.4"
+    },
+    "require-dev": {
+        "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+        "php-parallel-lint/php-parallel-lint": "^1.4",
+        "phpunit/phpunit": "^9.6 || ^11.5",
+        "wp-coding-standards/wpcs": "^3.1",
+        "yoast/phpunit-polyfills": "^3.0 || ^4.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "MahanClinic\\Booking\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "MahanClinic\\Booking\\Tests\\": "tests/php/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "lint:php": "parallel-lint src tests",
+        "lint:wpcs": "phpcs",
+        "lint": [
+            "@lint:php",
+            "@lint:wpcs"
+        ],
+        "lint:fix": "phpcbf",
+        "test:unit": "phpunit --configuration phpunit.xml.dist",
+        "test:integration": "phpunit --configuration phpunit-integration.xml.dist",
+        "test:wp": "phpunit --configuration phpunit-wp.xml.dist",
+        "test": [
+            "@test:unit"
+        ]
+    }
+}

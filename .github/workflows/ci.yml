@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, release-1 ]
+  pull_request:
+
+jobs:
+  php-lint-and-unit:
+    name: PHP Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, intl, mysqli, pdo_mysql, openssl, json
+          tools: composer:v2
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run PHP syntax lint and WPCS
+        run: composer lint
+
+      - name: Run PHPUnit unit suite
+        run: composer test:unit
+
+  js-lint-and-test:
+    name: JS Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run JS and package.json lint
+        run: |
+          npm run lint:js
+          npm run lint:pkg-json
+
+      - name: Run Jest unit tests
+        run: npm run test:js
+
+      - name: Build assets when entry points exist
+        run: |
+          if [ -f assets/src/index.js ] || [ -f assets/src/index.tsx ]; then
+            npm run build
+          fi
+
+  db-integration:
+    name: DB Integration & WP Fixtures (${{ matrix.engine.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine:
+          - name: MySQL 5.7 InnoDB
+            image: mysql:5.7
+          - name: MariaDB 10.3 InnoDB
+            image: mariadb:10.3
+    services:
+      db:
+        image: ${{ matrix.engine.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: mc_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, intl, mysqli, pdo_mysql, openssl, json
+          tools: composer:v2
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Verify InnoDB default engine and wait for DB
+        run: |
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -u root -proot -e "SELECT VERSION(); SHOW ENGINES;"
+
+      - name: Run two-connection DB integration smoke suite
+        env:
+          MC_DB_HOST: 127.0.0.1
+          MC_DB_PORT: '3306'
+          MC_DB_NAME: mc_test
+          MC_DB_USER: root
+          MC_DB_PASSWORD: root
+        run: composer test:integration
+
+      - name: Install WordPress test fixtures
+        run: bash bin/install-wp-tests.sh wp_test root root 127.0.0.1:3306 latest
+
+      - name: Run WordPress fixture smoke suite
+        env:
+          WP_TESTS_DIR: /tmp/wordpress-tests-lib
+        run: composer test:wp

@@ -1,0 +1,18 @@
+# Dependencies
+/vendor/
+/node_modules/
+
+# Build artifacts
+/assets/build/
+
+# Test caches and temporary WordPress test suites
+/.phpunit.cache/
+/.phpunit.result.cache
+/coverage/
+/tmp/
+composer.phar
+
+# Local environment overrides
+.env
+.env.local
+.DS_Store
