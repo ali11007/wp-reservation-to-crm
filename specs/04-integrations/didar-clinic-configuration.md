@@ -7,23 +7,23 @@
 
 | Setting | Required | How it is obtained | Validation before enablement |
 | --- | --- | --- | --- |
-| API base URL | Yes | Official default is `https://app.didar.me`. | HTTPS URL; production and Sandbox values must not be mixed. |
+| API base URL | Yes | Official default is `https://app.didar.me`. | HTTPS URL; production value is restricted configuration. |
 | API key | Yes | Didar Settings → external-server connections → Didar connection; an admin creates/manages the key. | Non-empty; encrypted/non-autoloaded; never rendered/logged. Do not validate it by a production mutation. |
-| Shared Person/Deal owner ID | Yes | Official `POST /api/User/List?apikey=...`; select an active allowed user. | Use the selected response record's `Id`, as confirmed by clinic review; Sandbox proof remains unavailable. |
-| Pipeline ID | Yes | Official `POST /api/pipeline/list/0?apikey=...`; selected clinic pipeline is `کال سنتر`. | Must exist in selected account; real ID remains local configuration. |
-| Pipeline stage ID | Yes | Same pipeline response; selected stage is `نوبت دهی` under `کال سنتر`. | Must belong to selected pipeline; real ID remains local configuration. |
+| Shared Person/Deal owner ID | Yes | Clinic owner supplies it from the production account. | Clinic owner confirms the selected active allowed user; no production API call is required for test verification. |
+| Pipeline ID | Yes | Clinic owner supplies the selected production pipeline ID for `کال سنتر`. | Clinic owner confirms it is the selected account pipeline; real ID remains restricted local configuration. |
+| Pipeline stage ID | Yes | Clinic owner supplies the selected production stage ID for `نوبت دهی` under `کال سنتر`. | Clinic owner confirms it belongs to the selected pipeline; real ID remains restricted local configuration. |
 | Deal field map | Yes | Developer maps verified metadata from `GetCustomfieldList`. | Fixed fields are listed with approved runtime keys in `didar-deal-field-mapping.md`. Release 1 has no service-specific extras; each future extra needs its own active compatible field map. |
 
 The plugin must not use authenticated Didar read APIs to populate booking availability or schedule data. These administrative retrieval operations are configuration verification only.
 
-## Sandbox versus production
+## Production-only launch policy
 
 | Rule | Requirement |
 | --- | --- |
-| Sandbox credentials | Use a separate Sandbox/test account and API key for all write tests. |
-| Production credentials | Do not use for contract testing or synthetic-person/Deal creation. |
-| Configuration isolation | Store Sandbox and production values separately; production activation requires an explicit administrator action after Sandbox sign-off. |
-| Evidence | Keep only sanitized test evidence; do not commit secrets, real IDs, or patient data. |
+| CRM test account | None exists and none is required. Automated integration behavior is tested against the documented mock adapter. |
+| Production credentials | Never use them for contract testing, synthetic Person/Deal creation, negative cases, or load testing. |
+| Production activation | Requires an explicit administrator action and clinic-owner acceptance of the documented unverified runtime risks. |
+| Evidence | Keep only sanitized configuration/approval evidence; do not commit secrets, real IDs, patient data, or production response bodies. |
 
 ## Secret handling
 
@@ -34,4 +34,4 @@ The plugin must not use authenticated Didar read APIs to populate booking availa
 
 ## Current blockers
 
-No Sandbox account or API key has been provided. Clinic review supplied a selected owner, pipeline `کال سنتر`, stage `نوبت دهی`, and complete fixed-field metadata. Approved fixed Deal-field IDs/keys are documented in `didar-deal-field-mapping.md`; owner/pipeline/stage runtime IDs remain local developer configuration. `Deal.SourceId` is intentionally omitted because it is optional in Didar and not required by this project.
+There is one production account only; no CRM test account exists. Clinic review supplied a selected owner, pipeline `کال سنتر`, stage `نوبت دهی`, and complete fixed-field metadata. Approved fixed Deal-field IDs/keys are documented in `didar-deal-field-mapping.md`; owner/pipeline/stage runtime IDs remain restricted local configuration. `Deal.SourceId` is intentionally omitted because it is optional in Didar and not required by this project.

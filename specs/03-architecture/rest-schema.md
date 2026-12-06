@@ -15,4 +15,4 @@ Public machine data uses Gregorian ASCII `YYYY-MM-DD`/`HH:mm` local grid fields 
 
 The booking controller validates assignment, local slot, horizon, and active hold/context. The adapter sends normalized E.164 mobile to Didar lookup, reuses exactly one Person or creates one, then sends every customer/booking value in mapped Deal custom fields. It never sends terms/CAPTCHA.
 
-All Didar operations use configurable 15-second timeouts. Documented endpoints and API-key query authentication are known; actual clinic IDs, custom-field keys/types, sandbox behavior, error schema, and idempotency remain pending.
+All Didar operations use configurable 15-second timeouts. Documented endpoints and API-key query authentication are known; actual clinic IDs, custom-field keys/types, production runtime behavior, error schema, and idempotency remain pending. Mock-based tests cover the plugin behavior; synthetic production CRM tests are prohibited.

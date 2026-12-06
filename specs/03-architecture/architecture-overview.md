@@ -20,4 +20,4 @@ InnoDB row locks and unique constraints grant one ten-minute hold per browser/fo
 
 Saved calendars are per-doctor complete-grid resources with optimistic revisions; global scheduling has a separate revision. Stale saves fail atomically and never merge. Server-side per-user/per-tab drafts are private and never feed public availability; see [Calendar Versioning and Draft Persistence](calendar-versioning.md).
 
-The documented Didar endpoints/authentication/payload shape are isolated behind the adapter; clinic-specific IDs/custom field mapping, sandbox evidence, error semantics, and idempotency remain blocked. No synchronization, CRM calendar lookup, or CRM appointment lifecycle is designed.
+The documented Didar endpoints/authentication/payload shape are isolated behind the adapter; clinic-specific IDs/custom field mapping, production runtime behavior, error semantics, and idempotency remain unverified. Automated adapter tests use the mock; synthetic production CRM tests are prohibited. No synchronization, CRM calendar lookup, or CRM appointment lifecycle is designed.

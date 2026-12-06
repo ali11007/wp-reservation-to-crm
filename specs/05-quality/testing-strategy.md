@@ -52,11 +52,11 @@ All concurrency tests run against the supported oldest server (MySQL 5.7 and Mar
 4. Assert confirmed normal booking leaves no customer, mobile, Didar response, Deal ID, or permanent booking-history row. Retain only permitted encrypted failure-log mobile for 30 days.
 5. Retain existing integration tests: Person lookup no/one/multiple/failure, response ID checks, Deal mapping, 15-second timeouts, no automatic replay, localization, CAPTCHA, authorization, encrypted settings, and redacted logs.
 
-Sandbox contract tests remain blocked by verified Didar credentials/runtime IDs and must be recorded in `04-integrations/didar-sandbox-test-report.md`; mocks do not prove Didar support.
+No CRM test account exists. Automated integration tests use the documented mock adapter and do not prove Didar production behavior. Synthetic production CRM writes, negative cases, and load tests are prohibited; remaining runtime uncertainty is an explicit clinic-owner launch risk.
 
 ## Stage 3 timezone and date matrix
 
-The following are repeatable specification tests for the authoritative [timezone/date contract](../03-architecture/timezone-and-date-handling.md). They are not claims that CI, runtime, or Didar Sandbox tests have been executed. Use a transition-bearing fixture zone such as `America/New_York` only as a test fixture; it is not a clinic configuration. For deterministic cases, freeze database `UTC_TIMESTAMP(6)`/the test clock and configure the WordPress timezone explicitly.
+The following are repeatable specification tests for the authoritative [timezone/date contract](../03-architecture/timezone-and-date-handling.md). They are not claims that CI, runtime, or Didar production tests have been executed. Use a transition-bearing fixture zone such as `America/New_York` only as a test fixture; it is not a clinic configuration. For deterministic cases, freeze database `UTC_TIMESTAMP(6)`/the test clock and configure the WordPress timezone explicitly.
 
 | ID | Fixture and operation | Expected assertion |
 | --- | --- | --- |

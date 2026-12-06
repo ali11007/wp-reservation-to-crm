@@ -17,4 +17,4 @@
 | AC-011 | Two administrators save conflicting edits to the same doctor/calendar data. | Later stale save is rejected and requires reload. |
 | AC-012 | Integration is disabled/incomplete or a required fixed field map is missing. | Public shortcode shows localized unavailable message and creates no hold. |
 
-Endpoint/request shapes are documented; clinic runtime IDs, custom-field map, sandbox-backed error/timeout behavior, and idempotency assertions remain blocked.
+Endpoint/request shapes are documented; clinic runtime IDs, custom-field map, production runtime error/timeout behavior, and idempotency assertions remain unverified. Mock-based acceptance is required; synthetic production CRM tests are prohibited.

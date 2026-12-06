@@ -26,4 +26,4 @@
 
 ## Pending
 
-Clinic-specific custom-field keys/types, runtime IDs, error semantics, rate limits, Sandbox proof, and idempotency remain unresolved. The official mobile-lookup contract requires the stored format, which may conflict with legacy non-E.164 Person data; this migration/duplicate risk is unresolved. No document treats these behaviors as supported.
+Clinic-specific custom-field keys/types, runtime IDs, error semantics, rate limits, production runtime behavior, and idempotency remain unresolved. The official mobile-lookup contract requires the stored format, which may conflict with legacy non-E.164 Person data; this migration/duplicate risk is unresolved. No document treats these behaviors as supported, and synthetic production CRM tests are prohibited.

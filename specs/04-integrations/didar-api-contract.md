@@ -1,6 +1,6 @@
 # Didar API Contract
 
-**Status:** Official-documentation baseline; no Sandbox execution evidence  
+**Status:** Official-documentation baseline; no production runtime execution evidence
 **Last reviewed:** 2026-12-03
 
 ## Evidence legend
@@ -8,7 +8,7 @@
 | Label | Meaning |
 | --- | --- |
 | Officially documented | Supported by the named Didar developer-documentation page. |
-| Sandbox verified | Executed against a dedicated test account. No claims currently carry this label. |
+| Production runtime observed | Observed only during an authorized real booking, never a test. No claims currently carry this label; synthetic or negative production tests are prohibited. |
 | Inferred | A project implementation conclusion, not a Didar guarantee. |
 | Unknown | Not documented and not tested. |
 
@@ -49,7 +49,7 @@ The confirmed plugin policy is: empty `Response[]` proceeds to Person creation; 
 | Required top-level body | `Contact` object. | Officially documented. |
 | Required documented Contact properties | `Contact.LastName` and `Contact.OwnerId`. | Officially documented. |
 | Person discriminator | Use `Contact.Type: "Person"` when creating a person. | Officially documented. |
-| Project-required submitted values | `FirstName`, `LastName`, normalized mobile, configured owner ID, and `Type: "Person"`. | Project policy; field support documented, request success not Sandbox verified. |
+| Project-required submitted values | `FirstName`, `LastName`, normalized mobile, configured owner ID, and `Type: "Person"`. | Project policy; field support documented, production runtime success unverified. |
 | Mobile property | `Contact.MobilePhone`; documentation says it should be unique. | Officially documented. |
 | Optional documented properties | Includes `FirstName`, `Title`, company fields, birth date, phones, email, visibility, `Fields`, and other contact metadata. Their project use is not approved unless explicitly mapped. | Officially documented. |
 | Success evidence | Documentation example returns `Response` object including non-empty `Id`, `OwnerId`, `FirstName`, `LastName`, and `MobilePhone`. | Officially documented example; exact stable response schema is not guaranteed. |
@@ -72,13 +72,13 @@ The plugin requires a non-empty `Response.Id` before a Deal call. On a duplicate
 | Custom fields | `Deal.Fields` is an object keyed by technical custom-field keys. Only fields defined for Deals may be sent. | Officially documented. |
 | Omitted project properties | `Description`, company fields, status, prices, labels, items, and unrelated metadata are omitted unless later expressly approved. | Project scope. |
 | Deal items | If `DealItems` is supplied, each item requires `ProductId` and `Quantity`; the plugin sends no Deal items. | Officially documented; project scope. |
-| Success evidence | Documentation example returns `Response` object including a non-empty `Id`, `PersonId`, `OwnerId`, pipeline/stage fields, source fields, and `Fields`. | Officially documented example; not Sandbox verified. |
+| Success evidence | Documentation example returns `Response` object including a non-empty `Id`, `PersonId`, `OwnerId`, pipeline/stage fields, source fields, and `Fields`. | Officially documented example; production runtime behavior unverified. |
 | Validation/error/duplicate semantics | Unknown. | Not documented; Not Tested. |
 | Retry/idempotency | Unknown; official documentation reviewed does not describe an idempotency key or reliable create-result lookup. | Not documented. |
 
 The reviewed Create Deal page lists these additional optional `Deal` properties: `Description`, `CompanyId`, `OwnerId`, `Status`, `Price`, `LabelIds`, `SourceId`, `SourceOther`, `ReferrerId`, `ExpectedCloseDate`, `LostReasonId`, `LostReasonNote`, `LostReasonOther`, `VisibilityType`, `CurrencyId`, `Fields`, `CreatorId`, `OtherContactIds`, `IsPaid`, `UserLosing`, `ChangeToWonTime`, and `ChangeToLossTime`. `DealItems` is optional, but each included item requires `ProductId` and `Quantity`; its documented optional members are `UnitPrice`, `Price`, `Discount`, `DiscountPercent`, `TaxPercent`, `Description`, and `VariantId`. The page documents conditional use for the loss/won-related properties, but does not publish a generic nullable/length/error contract. The plugin sends only the approved subset above and no `DealItems`.
 
-The plugin accepts success only when a syntactically valid response has a non-empty `Response.Id`. Any non-2xx response, malformed JSON, missing `Response`, missing expected `Response.Id`, or API error is normalized to the safe visitor-facing `didar_unavailable` outcome: release the local slot and offer retry without exposing Didar error content. It must not auto-replay Deal creation after a timeout/lost response. The existing release-slot policy carries an accepted duplicate-Deal risk until Sandbox evidence or Didar support provides a reliable idempotency/reconciliation mechanism.
+The plugin accepts success only when a syntactically valid response has a non-empty `Response.Id`. Any non-2xx response, malformed JSON, missing `Response`, missing expected `Response.Id`, or API error is normalized to the safe visitor-facing `didar_unavailable` outcome: release the local slot and offer retry without exposing Didar error content. It must not auto-replay Deal creation after a timeout/lost response. The existing release-slot policy carries an accepted duplicate-Deal risk unless Didar support provides a reliable idempotency/reconciliation mechanism; the project does not create synthetic production Deals to investigate it.
 
 Didar rate limits remain unknown. The plugin-side policy is one in-flight booking submission per active hold and no automatic retry, which limits duplicate traffic without asserting a Didar rate-limit value.
 
@@ -90,11 +90,11 @@ Didar rate limits remain unknown. The plugin-side policy is one in-flight bookin
 | Body | No request body. | Officially documented. |
 | Response shape | `Response` object keyed by custom-field ID. | Officially documented example. |
 | Documented metadata | `Id`, `Key`, `BizDomainId`, `Type`, `FieldType`, `ControlType`, `Order`, `IsSearchable`, `Title`, `DefaultValue`, `Options`, `ViewOptions`, `IsDeleted`, `ExcludedPipeLineIds`, `RequiredPipeLineStageIds`. | Officially documented example. |
-| Writability, length, value validation, requiredness | Cannot be determined generically from the reviewed page. `RequiredPipeLineStageIds` is metadata, not a documented write-validation contract. | Unknown; requires account metadata and Sandbox tests. |
+| Writability, length, value validation, requiredness | Cannot be determined generically from the reviewed page. `RequiredPipeLineStageIds` is metadata, not a documented write-validation contract. | Unknown; requires clinic-supplied metadata or Didar support. Synthetic production tests are prohibited. |
 
 ## Known compatibility issue
 
-Didar lookup requires the stored mobile format. The plugin standardizes on E.164. This is compatible for Persons created by the plugin if Didar accepts/stores that exact value, but it may fail to find legacy Didar Persons stored in local Iranian formatting. This is an **inferred migration risk** requiring Sandbox validation and clinic acceptance before launch.
+Didar lookup requires the stored mobile format. The plugin standardizes on E.164. This is compatible for Persons created by the plugin if Didar accepts/stores that exact value, but it may fail to find legacy Didar Persons stored in local Iranian formatting. This is an **inferred migration risk** requiring clinic-owner acceptance before launch; it is not tested by synthetic production lookups.
 
 ## Sanitized examples
 

@@ -1,6 +1,6 @@
 # Didar Deal Field Mapping
 
-**Status:** Field metadata verified; Sandbox write behavior pending  
+**Status:** Field metadata verified; production write behavior intentionally untested
 **Last reviewed:** 2026-12-03
 
 ## Mapping rule
@@ -31,12 +31,12 @@ For appointment title/date/time, first convert the slot UTC instant to the valid
 1. Execute `POST /api/customfield/GetCustomfieldList?apikey=REDACTED` whenever the field configuration changes.
 2. Retain only records where `FieldType` is `Deal` and `IsDeleted` is `false`.
 3. Preserve the mappings above. Release 1 has no service-specific extras. For each future approved WordPress extra, create an optional Deal `TextBox`, capture its metadata, and add an approved developer map before publishing the form field.
-4. Execute Sandbox Deal-create tests with every actual key/value and inspect the created Deal in Didar.
-5. Record type/length/options/mandatory constraints from the response, UI, Sandbox result, or Didar support. Do not infer them from field title.
+4. Do not create synthetic Deals in the production account. Obtain type/length/options/mandatory constraints from clinic-supplied metadata, the production UI, or Didar support.
+5. Record constraints only from those sources or from real authorized booking outcomes; do not infer them from field title.
 
 ## Mapping blockers
 
 - The fixed-field metadata is complete. Release 1 has no service-specific extras.
-- No Sandbox evidence confirms that the fields are writable through `Deal.Fields` for the configured pipeline/stage.
-- No Sandbox evidence of accepted Persian numeral, UUID, age, or gender formats.
+- No runtime evidence confirms that the fields are writable through `Deal.Fields` for the configured pipeline/stage.
+- No runtime evidence confirms accepted Persian numeral, UUID, age, or gender formats.
 - No authorization to create or modify Didar fields. The clinic must provide compatible fields or explicitly authorize creation outside this task.

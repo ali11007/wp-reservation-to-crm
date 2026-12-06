@@ -14,4 +14,4 @@
 | `createDeal.created(id)` | Mark slot unavailable; show “appointment booked.” If persistence fails, retain needs-review lock and still show success. |
 | `createDeal` rejection/failure/unknown/no ID | Release slot; safe retry; no automatic replay. |
 
-The mock validates the required order and local effects only. It does not claim actual Didar error/status/idempotency behavior or substitute for the `didar-sandbox-test-report.md` test matrix.
+The mock validates the required order and local effects only. It does not claim actual Didar error/status/idempotency behavior. It is the required automated CRM test boundary because synthetic production CRM tests are prohibited.

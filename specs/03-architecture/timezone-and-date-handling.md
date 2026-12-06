@@ -82,4 +82,4 @@ The current mapped Didar fields have no documented timestamp or timezone/offset 
 
 ## 8. Verification scenarios
 
-The matrix in [Testing Strategy](../05-quality/testing-strategy.md) defines repeatable Stage 3 tests. They are specification scenarios only until implemented and executed with recorded evidence; this document makes no CI, runtime, or Didar Sandbox execution claim.
+The matrix in [Testing Strategy](../05-quality/testing-strategy.md) defines repeatable Stage 3 tests. They are specification scenarios only until implemented and executed with recorded evidence; this document makes no CI, runtime, or Didar production execution claim.

@@ -41,4 +41,4 @@
 
 ## External integration blocker
 
-The documented API uses API-key query authentication and Create Person/Get Person by Mobile/Create Deal/Get Custom Fields endpoints. Clinic-specific settings/keys, custom-field IDs/types, sandbox access, error behavior, and idempotency remain unresolved.
+The documented API uses API-key query authentication and Create Person/Get Person by Mobile/Create Deal/Get Custom Fields endpoints. Clinic-specific settings/keys, custom-field IDs/types, production runtime behavior, and idempotency remain unresolved. Automated integration tests use the mock adapter; synthetic production CRM tests are prohibited.

@@ -1,6 +1,6 @@
 # Didar CRM Integration Boundary
 
-**Status:** Official-documentation baseline; clinic configuration and Sandbox evidence pending
+**Status:** Official-documentation baseline; production-only launch decision pending
 **Last updated:** 2026-12-03
 
 ## Confirmed boundary
@@ -20,6 +20,8 @@ Official documentation fixes the base URL at `https://app.didar.me`, uses an `ap
 
 ## Remaining verified-contract work
 
-Each Person lookup/create and Deal-create request has a project-configured 15-second timeout; this is not a Didar-published timeout guarantee. The documented endpoints establish request shapes but not this clinic’s API key, owner/pipeline/stage IDs, Deal custom-field keys/types, API error/HTTP semantics, rate limits, Sandbox evidence, or idempotency. See `didar-api-contract.md`, `didar-clinic-configuration.md`, `didar-deal-field-mapping.md`, and `didar-sandbox-test-report.md`. These remain mandatory pre-implementation inputs.
+Each Person lookup/create and Deal-create request has a project-configured 15-second timeout; this is not a Didar-published timeout guarantee. The documented endpoints establish request shapes but not this clinic’s API key, owner/pipeline/stage IDs, Deal custom-field keys/types, API error/HTTP semantics, rate limits, runtime behavior, or idempotency. See `didar-api-contract.md`, `didar-clinic-configuration.md`, and `didar-deal-field-mapping.md`. The mock adapter is the automated test boundary; no synthetic production CRM write is authorized.
+
+The missing runtime behavior is a launch risk to be accepted explicitly by the clinic owner before production booking is enabled. It is not an implementation prerequisite and cannot be inferred from mocks.
 
 Didar rate limits are unknown. The plugin permits only one in-flight booking submission for an active hold and performs no automatic retry. Ambiguous Person or Deal creates release the local slot and offer retry; potential orphan/duplicate Person and duplicate Deal outcomes are accepted risks.

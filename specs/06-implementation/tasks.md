@@ -18,8 +18,8 @@ acceptance criteria for implementation ordering.
 | AV-003 | Implement migration preflight/ledger, server-side drafts, and non-reopenable needs-review recovery state. | Final implementation approval required. |
 | PUB-001 | Build guided public booking flow, local validation, terms/CAPTCHA, and summary. | Initial catalog/terms required. |
 | DIDAR-001 | Record runtime IDs and developer Deal custom-field mapping from documented API metadata. | Fixed Deal-field map complete; owner/pipeline/stage IDs remain local configuration. Release 1 has no service-specific extras. See `didar-deal-field-mapping.md`. |
-| DIDAR-002 | Execute Sandbox Person lookup/create and Deal-create contract tests; record sanitized evidence. | Blocked by dedicated test account/credentials; see `didar-sandbox-test-report.md`. |
-| DIDAR-003 | Build Person lookup/create then Deal-create adapter. | DIDAR-001/002 plus explicit implementation approval. |
+| DIDAR-002 | Record the production-only CRM launch decision: no test account, mock-based automated coverage, no synthetic production writes, and clinic-owner risk acceptance. | Required before production booking enablement; does not block adapter implementation. |
+| DIDAR-003 | Build Person lookup/create then Deal-create adapter. | DIDAR-001 plus explicit implementation approval; mock-based tests are sufficient for implementation. |
 | E2E-001 | Verify Person/Deal creation → local slot unavailable and failure/unknown → slot release behavior. | DIDAR-003. |
 | QA-001 | Execute security, concurrency, localization, admin-impact, cleanup, and acceptance tests. | All implementation tasks. |
 

@@ -39,4 +39,4 @@ If Didar confirms a Deal but WordPress cannot persist the booked state, the slot
 
 ## Open dependencies
 
-Didar Create Person, Get Person by Mobile, Create Deal, and Get Custom Fields endpoints are documented, but the clinic-specific IDs/custom fields, sandbox access, response-error semantics, and idempotency behavior remain unresolved. An ambiguous outcome releases the local hold/slot for retry; this is an accepted duplicate-Deal risk until verified idempotency support is available.
+Didar Create Person, Get Person by Mobile, Create Deal, and Get Custom Fields endpoints are documented, but the clinic-specific IDs/custom fields, production runtime response/error semantics, and idempotency behavior remain unresolved. An ambiguous outcome releases the local hold/slot for retry; this is an accepted duplicate-Deal risk until verified idempotency support is available. Automated integration tests use the mock adapter; synthetic production CRM tests are prohibited.
