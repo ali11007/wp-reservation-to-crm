@@ -1,6 +1,6 @@
 # Security Requirements
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-06
 
 The existing security baseline remains applicable: HTTPS for public and Didar traffic; server-side schema/allowlist validation; opaque form tokens bound to secure cookies; origin checks; internal rate limiting; server-side, single-use CAPTCHA; `manage_options` administration; encrypted non-autoloaded Didar settings; output escaping; and redacted 30-day incident logs.
 
@@ -18,4 +18,4 @@ Additional appointment-data controls:
 | SEC-008 | Only Person/Deal failure logs may retain encrypted normalized mobile for manual follow-up; retention is 30 days. | No other customer field, API key, raw response, or raw error is logged. |
 | SEC-009 | Custom scheduling tables shall enforce capacity-one hold/booked-state atomicity and reject stale concurrent calendar saves. | Browser input cannot bypass database integrity rules. |
 
-Terms/CAPTCHA remain local controls and are excluded from the Deal payload. Exact Didar secret storage and API security details await verified documentation.
+Terms/CAPTCHA remain local controls and are excluded from the Deal payload. WordPress stores Didar credentials encrypted and non-autoloaded; production Didar runtime error and API security behavior beyond the documented `apikey` query parameter remain unverified.

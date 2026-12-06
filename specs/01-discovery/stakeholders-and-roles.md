@@ -1,12 +1,12 @@
 # Stakeholders and Roles
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-06
 
 | Role | Responsibility |
 | --- | --- |
 | Visitor | Selects service, assigned doctor, locally available slot, and submits customer data. |
 | WordPress administrator | Has `manage_options`; manages doctors, services, assignments, global schedule/settings, slots, plain-text localized terms, and Didar runtime IDs (owner/pipeline/stage). |
-| Developer / maintainer | Maintains plugin code and verified, developer-managed Didar connection/field mapping. |
+| Developer / maintainer | Maintains plugin code and developer-managed Didar field mapping (fixed-field metadata is documented; production writability remains unverified). |
 | WordPress plugin | Owns local availability/holds, resolves/creates a Didar Person, creates one Deal, and marks the slot unavailable only after confirmed creation. |
 | Didar CRM | Receives and stores customer and booking information in a Deal. It is not queried for appointment configuration or availability. |
 

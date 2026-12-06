@@ -1,6 +1,6 @@
 # Testing Strategy
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-06
 
 All concurrency tests run against the supported oldest server (MySQL 5.7 and MariaDB 10.3 CI jobs), InnoDB, two independent connections, real transactions, and a barrier immediately before the documented lock. Test fixtures use future enabled slot `S`, second slot `T`, contexts `A/B`, exact opaque tokens `a1/a2`, and revision 7 unless stated. Assert rows after both transactions commit; do not mock locking with PHP memory.
 
@@ -50,9 +50,9 @@ All concurrency tests run against the supported oldest server (MySQL 5.7 and Mar
 2. Assert deactivation, assignment removal, explicit cancel, date/service/doctor changes, and plugin reactivation apply the specified exact-token invalidation/revalidation behavior.
 3. Assert bounded cleanup racing booking does not delete valid hold/future booked/unavailable/needs-review rows; past holds/slots/tombstones delete only after `ends_at_utc`; schema revisions remain.
 4. Assert confirmed normal booking leaves no customer, mobile, Didar response, Deal ID, or permanent booking-history row. Retain only permitted encrypted failure-log mobile for 30 days.
-5. Retain existing integration tests: Person lookup no/one/multiple/failure, response ID checks, Deal mapping, 15-second timeouts, no automatic replay, localization, CAPTCHA, authorization, encrypted settings, and redacted logs.
+5. Retain existing integration tests: Person lookup no/one/multiple/failure, response ID checks, Deal mapping, 15-second timeouts, worker-handled failure/ambiguity commit-lease release with no automatic replay vs. interrupted/expired commit recovery to `needs_review_locked`, localization (`FR-024`), CAPTCHA, authorization, encrypted settings, and redacted logs.
 
-No CRM test account exists. Automated integration tests use the documented mock adapter and do not prove Didar production behavior. Synthetic production CRM writes, negative cases, and load tests are prohibited; remaining runtime uncertainty is an explicit clinic-owner launch risk.
+No Didar Sandbox or separate CRM test account/environment exists. Automated CRM integration tests use `MockDidarAdapter`, HTTP transport tests use controlled HTTP fakes/mocks, and neither proves Didar production runtime behavior. Synthetic production Person/Deal creation, lookups, negative cases, and load tests are prohibited; remaining runtime uncertainty is an explicit clinic-owner launch risk.
 
 ## Stage 3 timezone and date matrix
 

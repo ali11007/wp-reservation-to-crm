@@ -1,7 +1,7 @@
 # Didar Deal Field Mapping
 
-**Status:** Field metadata verified; production write behavior intentionally untested
-**Last reviewed:** 2026-12-03
+**Status:** Fixed-field metadata and approved mapping complete/documented; production writability and value-format behavior unverified
+**Last reviewed:** 2026-12-06
 
 ## Mapping rule
 
@@ -31,12 +31,11 @@ For appointment title/date/time, first convert the slot UTC instant to the valid
 1. Execute `POST /api/customfield/GetCustomfieldList?apikey=REDACTED` whenever the field configuration changes.
 2. Retain only records where `FieldType` is `Deal` and `IsDeleted` is `false`.
 3. Preserve the mappings above. Release 1 has no service-specific extras. For each future approved WordPress extra, create an optional Deal `TextBox`, capture its metadata, and add an approved developer map before publishing the form field.
-4. Do not create synthetic Deals in the production account. Obtain type/length/options/mandatory constraints from clinic-supplied metadata, the production UI, or Didar support.
+4. Do not create synthetic Deals in the production account (no Didar Sandbox or separate CRM test account exists). Obtain type/length/options/mandatory constraints from clinic-supplied metadata, the production UI, or Didar support.
 5. Record constraints only from those sources or from real authorized booking outcomes; do not infer them from field title.
 
-## Mapping blockers
+## Mapping status and unverified runtime items
 
-- The fixed-field metadata is complete. Release 1 has no service-specific extras.
-- No runtime evidence confirms that the fields are writable through `Deal.Fields` for the configured pipeline/stage.
-- No runtime evidence confirms accepted Persian numeral, UUID, age, or gender formats.
-- No authorization to create or modify Didar fields. The clinic must provide compatible fields or explicitly authorize creation outside this task.
+- **Completed/documented:** The fixed-field metadata is complete and the approved Release 1 fixed-field mapping is documented above. Release 1 has no service-specific extras.
+- **Unverified production behavior:** No runtime evidence confirms that the mapped fields are writable through `Deal.Fields` for the configured pipeline/stage or confirms accepted Persian numeral, UUID, age, or gender formats in production.
+- **Post-Release-1 extras only:** There is no authorization to create or modify Didar fields; any future service-specific extra beyond Release 1 requires the clinic to provide or explicitly authorize a compatible active optional Deal `TextBox` field before publication.

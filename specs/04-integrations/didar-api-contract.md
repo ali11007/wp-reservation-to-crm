@@ -1,7 +1,7 @@
 # Didar API Contract
 
-**Status:** Official-documentation baseline; no production runtime execution evidence
-**Last reviewed:** 2026-12-03
+**Status:** Official-documentation baseline; no Didar Sandbox exists and no production runtime execution evidence exists
+**Last reviewed:** 2026-12-06
 
 ## Evidence legend
 
@@ -58,7 +58,7 @@ The confirmed plugin policy is: empty `Response[]` proceeds to Person creation; 
 
 The reviewed Create Person page lists these additional optional `Contact` properties: `FirstName`, `Title`, `CompanyName`, `CompanyId`, `BirthDate`, `BirthDateMessageId`, `MobilePhone`, `WorkPhone`, `WorkPhoneExtension`, `Fax`, `Email`, `IsVIP`, `BackgroundInfo`, `Position`, `CustomerCode`, `NationalCode`, `ZipCode`, `CityId`, `ProvinceId`, `VisibilityType`, `Fields`, `OtherPhones`, `OtherEmails`, `Websites`, `BankAccounts`, and `Addresses`; top-level `SegmentIds` is also documented. The page does not state a generic nullable/length/error contract for these properties. The plugin sends only its approved subset above.
 
-The plugin requires a non-empty `Response.Id` before a Deal call. On a duplicate-mobile response after a no-result lookup, it may perform exactly one fresh lookup; this is project policy, not a documented Didar retry guarantee. An ambiguous Person-create outcome releases the local slot, offers a visitor retry, and is never automatically replayed; an orphan/duplicate Person is an accepted risk.
+The plugin requires a non-empty `Response.Id` before a Deal call. On a duplicate-mobile response after a no-result lookup, it may perform exactly one fresh lookup; this is project policy, not a documented Didar retry guarantee. When handled by a still-running worker, an ambiguous Person-create outcome releases the matching commit lease/slot, offers a visitor retry, and is never automatically replayed (an orphan/duplicate Person is an accepted risk); if the worker dies or the commit lease expires before resolution, recovery transitions `booking_in_progress` to `needs_review_locked`.
 
 ## 3. Create Deal
 
@@ -78,7 +78,7 @@ The plugin requires a non-empty `Response.Id` before a Deal call. On a duplicate
 
 The reviewed Create Deal page lists these additional optional `Deal` properties: `Description`, `CompanyId`, `OwnerId`, `Status`, `Price`, `LabelIds`, `SourceId`, `SourceOther`, `ReferrerId`, `ExpectedCloseDate`, `LostReasonId`, `LostReasonNote`, `LostReasonOther`, `VisibilityType`, `CurrencyId`, `Fields`, `CreatorId`, `OtherContactIds`, `IsPaid`, `UserLosing`, `ChangeToWonTime`, and `ChangeToLossTime`. `DealItems` is optional, but each included item requires `ProductId` and `Quantity`; its documented optional members are `UnitPrice`, `Price`, `Discount`, `DiscountPercent`, `TaxPercent`, `Description`, and `VariantId`. The page documents conditional use for the loss/won-related properties, but does not publish a generic nullable/length/error contract. The plugin sends only the approved subset above and no `DealItems`.
 
-The plugin accepts success only when a syntactically valid response has a non-empty `Response.Id`. Any non-2xx response, malformed JSON, missing `Response`, missing expected `Response.Id`, or API error is normalized to the safe visitor-facing `didar_unavailable` outcome: release the local slot and offer retry without exposing Didar error content. It must not auto-replay Deal creation after a timeout/lost response. The existing release-slot policy carries an accepted duplicate-Deal risk unless Didar support provides a reliable idempotency/reconciliation mechanism; the project does not create synthetic production Deals to investigate it.
+The plugin accepts success only when a syntactically valid response has a non-empty `Response.Id`. When handled by a still-running worker, any non-2xx response, timeout, malformed JSON, missing `Response`, missing expected `Response.Id`, or API error is normalized to the safe visitor-facing `didar_unavailable` outcome: release the matching commit lease/slot and offer retry without exposing Didar error content, and never auto-replay Deal creation. This release-slot policy carries an accepted duplicate-Deal risk unless Didar support provides a reliable idempotency/reconciliation mechanism. If the PHP worker terminates or the 120-second commit lease expires while the external outcome is unknown (or if local booked-state persistence fails after a confirmed Deal), recovery moves `booking_in_progress` to `needs_review_locked` rather than making the slot available. The project does not use a Sandbox or create synthetic production Deals to investigate runtime behavior.
 
 Didar rate limits remain unknown. The plugin-side policy is one in-flight booking submission per active hold and no automatic retry, which limits duplicate traffic without asserting a Didar rate-limit value.
 

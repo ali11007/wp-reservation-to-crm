@@ -1,7 +1,7 @@
 # Business Requirements
 
-**Status:** Refactored through interview decisions
-**Last updated:** 2026-12-02
+**Status:** Approved baseline
+**Last updated:** 2026-12-06
 
 | ID | Requirement | Acceptance intent |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 | BR-009 | Selecting a slot shall create a ten-minute server-side hold. | One hold per browser/form context survives refresh; explicit selection change/cancel releases it, close/crash/network loss expires it, and deactivation/admin disable/global-grid change invalidates it. |
 | BR-010 | Before Deal creation, WordPress shall validate current local availability and ownership of the active hold. | An expired/lost hold requires the visitor to select another slot. |
 | BR-011 | After confirmed Didar Deal creation, WordPress shall mark the slot unavailable and show “appointment booked.” | No local customer/booking record is retained; state cleanup occurs after slot end time. |
-| BR-012 | If Didar creation fails or is ambiguous, WordPress shall release the slot and offer retry. | A subsequent unavailable slot produces a clear selection-again message. |
+| BR-012 | When a still-running worker receives a definite Didar failure or handled ambiguous response (including timeout), WordPress shall release the matching commit lease/slot without automatic replay and offer safe retry; if the worker terminates or the commit lease expires before an outcome is resolved, recovery shall transition the slot to `needs_review_locked` and never automatically make it available. | Handled failure/ambiguity accepts duplicate/orphan risk and reports slot unavailability if another booking succeeds before retry; interrupted/expired commits require admin finalization (`booked`/`unavailable`) with no customer or CRM payload persisted. |
 | BR-013 | WordPress shall look up a Didar Person by normalized E.164 mobile, then for Iranian `+98` input only try the equivalent `09xxxxxxxxx` format if the E.164 lookup has no result; it reuses exactly one result or creates a Person if absent. | Zero/one/multiple/failure outcomes follow the integration rules. |
 | BR-014 | Every customer-provided field plus selected service, doctor, date, and time shall be stored in mapped Deal custom fields; first/last name and mobile are also sent to the Person. | Required maps include first/last/mobile, Latin-digit age, Persian gender, Persian service/doctor names, immutable UUIDs, Jalali date, Persian-numeral time, and each published extra. |
 | BR-015 | Customer data shall include required first name, last name, E.164-style mobile, whole-number age, and gender; services may require text-only extra fields. | Age limits are inclusive; server-side validation rejects invalid fields. |
@@ -32,13 +32,13 @@
 | BR-025 | The admin calendar shall visually distinguish active holds from available, disabled/unconfigured, and booked/unavailable slots. | An administrator can recognize that a visitor is completing a booking. |
 | BR-026 | If Person creation reports a concurrent duplicate mobile after a no-result lookup, WordPress may perform one fresh lookup and reuse exactly one result. | It then proceeds once to Deal creation; no Deal create is replayed. |
 | BR-027 | The same normalized mobile may hold/book multiple different future appointments. | No local cross-booking limit or history is required. |
-| BR-028 | A confirmed Didar Deal whose booked local-slot update cannot persist shall leave a needs-review locked slot unavailable. | Visitor sees success; admin can only resolve it to booked/unavailable, never reopen it. |
+| BR-028 | A confirmed Didar Deal whose booked local-slot update cannot persist, or an interrupted/expired `booking_in_progress` commit lease whose external outcome is unresolved, shall transition to a `needs_review_locked` slot without persisting customer or CRM payloads. | When Deal creation was confirmed to the worker, the visitor sees success; in all cases an administrator can only finalize `needs_review_locked` to `booked` or `unavailable`, never reopen it. |
 | BR-029 | Admin calendar edits are committed only by Save. | Navigation warns of unsaved edits; public booking reads last successfully saved availability. |
 | BR-030 | Didar Person lookup, Person creation, and Deal creation shall each have a configurable 15-second timeout. | Timeout releases the slot and never replays Deal creation. |
 | BR-031 | Incident logging for Person/Deal failures may retain only encrypted normalized mobile for manual follow-up, for 30 days. | No other customer field, API key, raw response, or raw error is logged. |
 | BR-032 | Dedicated custom WordPress database tables and database-level atomic constraints shall store/guard scheduling data. | Concurrent requests cannot create more than one active hold/booked state for a capacity-one slot. |
 | BR-033 | Concurrent calendar saves shall reject conflicting stale edits and require reload. | One administrator cannot silently overwrite another's saved availability. |
 
-## External integration blocker
+## External integration status
 
-The documented API uses API-key query authentication and Create Person/Get Person by Mobile/Create Deal/Get Custom Fields endpoints. Clinic-specific settings/keys, custom-field IDs/types, production runtime behavior, and idempotency remain unresolved. Automated integration tests use the mock adapter; synthetic production CRM tests are prohibited.
+The documented API uses API-key query authentication and Create Person/Get Person by Mobile/Create Deal/Get Custom Fields endpoints, and the fixed Deal-field metadata and approved mapping are documented (Release 1 has no service-specific extras). No Didar Sandbox or separate CRM test account exists. Restricted production credentials, owner/pipeline/stage runtime IDs, actual production writability and accepted value formats, production runtime response/error behavior, rate limits, and idempotency remain unverified/unresolved for production activation; none block mock-based implementation. Automated integration tests use `MockDidarAdapter` and controlled HTTP fakes/mocks; synthetic production CRM tests are prohibited.

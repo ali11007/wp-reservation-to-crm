@@ -1,6 +1,6 @@
 # Appointment Workflows
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-06
 
 ## WF-001: Successful booking
 
@@ -15,11 +15,12 @@
 
 ## WF-002: Hold/availability loss
 
-If the hold expires, is invalidated by service/doctor/assignment/grid change, or another visitor/admin makes the slot unavailable, submission is rejected safely and the visitor must choose another slot. Once submit has atomically begun booking, a later visitor cannot reclaim it.
+If the hold expires, is invalidated by service/doctor/assignment/grid change, or another visitor/admin makes the slot unavailable, submission is rejected safely and the visitor must choose another slot. Once submit has atomically transitioned the slot to `booking_in_progress`, a later visitor cannot reclaim it; if execution is interrupted or the 120-second commit lease expires before resolution, recovery moves it to `needs_review_locked` rather than making it available.
 
-## WF-003: Didar failure or ambiguity
+## WF-003: Didar failure, handled ambiguity, or interrupted commit
 
-If Person lookup/create or Deal creation fails/cannot be verified, WordPress releases the held slot and presents retry. A retry rechecks local availability; if another visitor booked it, show a slot-unavailable message. No automatic replay or unverified success is shown.
+- **Handled failure or ambiguous Didar response (worker still running):** If Person lookup/create or Deal creation fails or returns an ambiguous/timed-out outcome to the active worker, WordPress releases the matching `booking_in_progress` commit lease back to `available` without automatic replay (accepting the documented duplicate/orphan risk) and presents safe retry. A retry rechecks local availability; if another visitor booked it, show a slot-unavailable message. Unverified success is never shown.
+- **Interrupted worker or expired commit lease (unresolved outcome):** If the PHP process terminates or the 120-second commit lease expires while the external outcome is unknown (or if confirmed-Deal local persistence fails), recovery transitions `booking_in_progress` to `needs_review_locked`, never automatically makes the slot available, persists no customer or CRM payload for recovery, and allows an administrator only to finalize it as `booked` or `unavailable`.
 
 ```mermaid
 flowchart TD
@@ -29,10 +30,13 @@ flowchart TD
  D --> E[Customer data, terms, CAPTCHA]
  E --> F{Hold and slot still valid?}
  F -- No --> C
- F -- Yes --> G[Resolve/create Didar Person]
+ F -- Yes --> K[Acquire 120s booking_in_progress lease]
+ K --> G[Resolve/create Didar Person]
  G --> J[Create Didar Deal]
- J -- Confirmed ID --> H[Mark local slot unavailable / appointment booked]
- G -- Failure or unknown --> I[Release slot / retry]
- J -- Failure or unknown --> I
+ J -- Confirmed ID --> H[Mark booked / appointment booked]
+ G -- Worker handled failure/ambiguity --> I[Release commit lease / safe retry]
+ J -- Worker handled failure/ambiguity --> I
+ G -- Worker crash or lease expiry --> L[Recover to needs_review_locked]
+ J -- Worker crash or lease expiry --> L
  I --> F
 ```
