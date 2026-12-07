@@ -224,23 +224,46 @@ final class ServiceDoctorAssignmentService {
 					}
 				}
 
-				$added   = [];
-				$removed = [];
+				// Lock all affected calendar revisions in ascending doctor_id order before any slot/hold locks.
+				$locked_revisions = [];
+				foreach ( $all_binaries as $doctor_binary ) {
+					if ( isset( $locked_doctors[ $doctor_binary ] ) ) {
+						$locked_revisions[ $doctor_binary ] = $this->doctors->lock_calendar_revision( $doctor_binary );
+					}
+				}
+
+				$added           = [];
+				$removed         = [];
+				$removed_impacts = [];
 
 				foreach ( $all_binaries as $doctor_binary ) {
 					$was_assigned = isset( $current_map[ $doctor_binary ] );
 					$now_assigned = isset( $desired_map[ $doctor_binary ] );
 
 					if ( $was_assigned && ! $now_assigned && isset( $locked_doctors[ $doctor_binary ] ) ) {
-						if ( $this->remove_assignment_locked( $service, $locked_doctors[ $doctor_binary ], $actor_id ) ) {
-							$removed[] = $locked_doctors[ $doctor_binary ]->doctor_id();
+						$impact = $this->remove_assignment_only_locked(
+							$service,
+							$locked_doctors[ $doctor_binary ],
+							$actor_id,
+							$locked_revisions[ $doctor_binary ] ?? null
+						);
+						if ( null !== $impact ) {
+							$removed[]         = $locked_doctors[ $doctor_binary ]->doctor_id();
+							$removed_impacts[] = [
+								'doctor' => $locked_doctors[ $doctor_binary ],
+								'impact' => $impact,
+							];
 						}
 					} elseif ( ! $was_assigned && $now_assigned ) {
-						$this->doctors->lock_calendar_revision( $doctor_binary );
 						$this->assignments->insert_assignment( $service_binary, $doctor_binary );
 						$this->doctors->increment_calendar_revision( $doctor_binary, $actor_id );
 						$added[] = $locked_doctors[ $doctor_binary ]->doctor_id();
 					}
+				}
+
+				// Invoke slot/hold invalidation hooks only after all mc_calendar_revisions locks and updates complete.
+				foreach ( $removed_impacts as $item ) {
+					$this->invalidation_hook->on_assignment_removed( $service, $item['doctor'], $item['impact'] );
 				}
 
 				return [
@@ -335,24 +358,50 @@ final class ServiceDoctorAssignmentService {
 	 * @return bool True if an assignment existed and was removed.
 	 */
 	private function remove_assignment_locked( ServiceRecord $service, DoctorRecord $doctor, ?int $actor_id ): bool {
+		$rev_before = $this->doctors->lock_calendar_revision( $doctor->doctor_id_binary() );
+		$impact     = $this->remove_assignment_only_locked( $service, $doctor, $actor_id, $rev_before );
+		if ( null === $impact ) {
+			return false;
+		}
+
+		$this->invalidation_hook->on_assignment_removed( $service, $doctor, $impact );
+
+		return true;
+	}
+
+	/**
+	 * Deletes an already-revision-locked assignment and increments doctor calendar revision without yet locking slots.
+	 *
+	 * @param ServiceRecord             $service    Locked service record.
+	 * @param DoctorRecord              $doctor     Locked doctor record.
+	 * @param int|null                  $actor_id   Acting admin user ID.
+	 * @param array<string, mixed>|null $rev_before Locked calendar revision row.
+	 * @return AssignmentRevisionImpactRequest|null Null when no assignment existed.
+	 */
+	private function remove_assignment_only_locked(
+		ServiceRecord $service,
+		DoctorRecord $doctor,
+		?int $actor_id,
+		?array $rev_before
+	): ?AssignmentRevisionImpactRequest {
 		$doctor_binary  = $doctor->doctor_id_binary();
 		$service_binary = $service->service_id_binary();
 
-		$rev_before = $this->doctors->lock_calendar_revision( $doctor_binary );
 		if ( ! $this->assignments->is_assigned( $service_binary, $doctor_binary, true ) ) {
-			return false;
+			return null;
 		}
 
 		$deleted = $this->assignments->delete_assignment( $service_binary, $doctor_binary );
 		if ( ! $deleted ) {
-			return false;
+			return null;
 		}
 
 		$this->doctors->increment_calendar_revision( $doctor_binary, $actor_id );
 
 		$prev_rev  = is_array( $rev_before ) ? $rev_before['revision'] : 1;
 		$sched_rev = is_array( $rev_before ) ? $rev_before['scheduling_revision'] : 1;
-		$impact    = new AssignmentRevisionImpactRequest(
+
+		return new AssignmentRevisionImpactRequest(
 			$service_binary,
 			$doctor_binary,
 			AssignmentRevisionImpactRequest::REASON_ASSIGNMENT_REMOVED,
@@ -360,10 +409,6 @@ final class ServiceDoctorAssignmentService {
 			$prev_rev + 1,
 			$sched_rev
 		);
-
-		$this->invalidation_hook->on_assignment_removed( $service, $doctor, $impact );
-
-		return true;
 	}
 
 	/**

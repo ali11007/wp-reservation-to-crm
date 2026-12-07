@@ -203,9 +203,10 @@ final class DoctorService {
 		$this->assert_admin_authorized();
 
 		$doctor_binary = $this->parse_doctor_uuid( $doctor_uuid );
+		$actor_id      = $this->resolve_current_user_id();
 
 		return $this->transactions->run(
-			function ( DatabaseConnectionInterface $conn ) use ( $doctor_binary ): array {
+			function ( DatabaseConnectionInterface $conn ) use ( $doctor_binary, $actor_id ): array {
 				unset( $conn );
 
 				$existing = $this->doctors->lock_by_id( $doctor_binary );
@@ -234,6 +235,7 @@ final class DoctorService {
 					}
 				}
 
+				$this->doctors->increment_calendar_revision( $doctor_binary, $actor_id );
 				$deleted = $this->doctors->delete_doctor_and_configuration_rows( $doctor_binary );
 
 				return [

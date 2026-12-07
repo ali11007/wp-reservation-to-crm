@@ -329,9 +329,18 @@ final class DoctorRepository {
 
 		$this->utc_guard->verify_utc_session( $this->connection );
 
-		$table = $this->config->table_name( 'mc_booked_tombstones' );
+		$table    = $this->config->table_name( 'mc_booked_tombstones' );
+		$existing = $this->connection->get_rows(
+			"SELECT `tombstone_id` FROM `{$table}` WHERE `slot_id` = ? FOR UPDATE",
+			[ $slot->slot_id_binary() ]
+		);
+
+		if ( [] !== $existing ) {
+			return;
+		}
+
 		$this->connection->execute(
-			"INSERT INTO `{$table}` (`tombstone_id`, `slot_id`, `doctor_id`, `service_id`, `doctor_name_fa`, `doctor_name_ar`, `doctor_name_en`, `service_name_fa`, `service_name_ar`, `service_name_en`, `starts_at_utc`, `ends_at_utc`, `terminal_state`, `created_at`) VALUES (?, ?, ?, NULL, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE `doctor_id` = VALUES(`doctor_id`), `doctor_name_fa` = VALUES(`doctor_name_fa`), `doctor_name_ar` = VALUES(`doctor_name_ar`), `doctor_name_en` = VALUES(`doctor_name_en`), `terminal_state` = VALUES(`terminal_state`)",
+			"INSERT INTO `{$table}` (`tombstone_id`, `slot_id`, `doctor_id`, `service_id`, `doctor_name_fa`, `doctor_name_ar`, `doctor_name_en`, `service_name_fa`, `service_name_ar`, `service_name_en`, `starts_at_utc`, `ends_at_utc`, `terminal_state`, `created_at`) VALUES (?, ?, ?, NULL, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, UTC_TIMESTAMP(6))",
 			[
 				Uuid::generate_v4_binary(),
 				$slot->slot_id_binary(),

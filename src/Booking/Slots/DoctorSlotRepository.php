@@ -264,6 +264,26 @@ final class DoctorSlotRepository {
 	}
 
 	/**
+	 * Loads all future/unended slots for one doctor without locking.
+	 *
+	 * @param string $doctor_id_binary 16-byte binary doctor UUID.
+	 * @return DoctorSlotRecord[]
+	 */
+	public function find_future_doctor_slots( string $doctor_id_binary ): array {
+		$this->assert_binary_uuid( $doctor_id_binary, 'doctor_id' );
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->table_name();
+		$cols  = self::SELECT_COLUMNS;
+		$rows  = $this->connection->get_rows(
+			"SELECT {$cols} FROM `{$table}` WHERE `doctor_id` = ? AND `ends_at_utc` > UTC_TIMESTAMP(6) ORDER BY `starts_at_utc` ASC, `slot_id` ASC",
+			[ $doctor_id_binary ]
+		);
+
+		return $this->hydrate_rows( $rows );
+	}
+
+	/**
 	 * Locks all future/unended slots for one doctor in ascending binary slot_id order.
 	 *
 	 * @param string $doctor_id_binary 16-byte binary doctor UUID.
@@ -278,6 +298,72 @@ final class DoctorSlotRepository {
 		$rows  = $this->connection->get_rows(
 			"SELECT {$cols} FROM `{$table}` WHERE `doctor_id` = ? AND `ends_at_utc` > UTC_TIMESTAMP(6) ORDER BY `slot_id` ASC FOR UPDATE",
 			[ $doctor_id_binary ]
+		);
+
+		return $this->hydrate_rows( $rows );
+	}
+
+	/**
+	 * Loads all future/unended slots across a set of doctors without locking.
+	 *
+	 * @param string[] $doctor_ids_binary 16-byte binary doctor UUIDs.
+	 * @return DoctorSlotRecord[]
+	 * @throws SlotStateException When any doctor ID is invalid.
+	 */
+	public function find_future_slots_for_doctors( array $doctor_ids_binary ): array {
+		if ( [] === $doctor_ids_binary ) {
+			return [];
+		}
+
+		try {
+			$sorted_doctors = Uuid::sort_binary( $doctor_ids_binary );
+		} catch ( InvalidArgumentException $exception ) {
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exception chaining.
+			throw new SlotStateException( $exception->getMessage(), 0, $exception );
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$placeholders = implode( ', ', array_fill( 0, count( $sorted_doctors ), '?' ) );
+		$table        = $this->table_name();
+		$cols         = self::SELECT_COLUMNS;
+		$rows         = $this->connection->get_rows(
+			"SELECT {$cols} FROM `{$table}` WHERE `doctor_id` IN ({$placeholders}) AND `ends_at_utc` > UTC_TIMESTAMP(6) ORDER BY `slot_id` ASC",
+			$sorted_doctors
+		);
+
+		return $this->hydrate_rows( $rows );
+	}
+
+	/**
+	 * Locks all future/unended slots across a set of doctors in ascending binary slot_id order.
+	 *
+	 * @param string[] $doctor_ids_binary 16-byte binary doctor UUIDs.
+	 * @return DoctorSlotRecord[]
+	 * @throws SlotStateException When any doctor ID is invalid.
+	 */
+	public function lock_future_slots_for_doctors( array $doctor_ids_binary ): array {
+		if ( [] === $doctor_ids_binary ) {
+			return [];
+		}
+
+		try {
+			$sorted_doctors = Uuid::sort_binary( $doctor_ids_binary );
+		} catch ( InvalidArgumentException $exception ) {
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exception chaining.
+			throw new SlotStateException( $exception->getMessage(), 0, $exception );
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$placeholders = implode( ', ', array_fill( 0, count( $sorted_doctors ), '?' ) );
+		$table        = $this->table_name();
+		$cols         = self::SELECT_COLUMNS;
+		$rows         = $this->connection->get_rows(
+			"SELECT {$cols} FROM `{$table}` WHERE `doctor_id` IN ({$placeholders}) AND `ends_at_utc` > UTC_TIMESTAMP(6) ORDER BY `slot_id` ASC FOR UPDATE",
+			$sorted_doctors
 		);
 
 		return $this->hydrate_rows( $rows );

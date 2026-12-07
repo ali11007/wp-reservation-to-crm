@@ -49,23 +49,33 @@ final class ServiceDomainService {
 	private ExtraFieldMappingCheckerInterface $mapping_checker;
 
 	/**
+	 * Optional deactivation/deletion impact hook.
+	 *
+	 * @var ServiceImpactHookInterface
+	 */
+	private ServiceImpactHookInterface $impact_hook;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param ServiceRepository                      $services         Service repository.
 	 * @param TransactionRunner                      $transactions     Transaction runner.
 	 * @param CapabilityGuard                        $capability_guard Capability guard.
 	 * @param ExtraFieldMappingCheckerInterface|null $mapping_checker  Optional mapping gate (defaults to NullExtraFieldMappingChecker).
+	 * @param ServiceImpactHookInterface|null        $impact_hook      Optional deactivation/deletion impact hook.
 	 */
 	public function __construct(
 		ServiceRepository $services,
 		TransactionRunner $transactions,
 		CapabilityGuard $capability_guard,
-		?ExtraFieldMappingCheckerInterface $mapping_checker = null
+		?ExtraFieldMappingCheckerInterface $mapping_checker = null,
+		?ServiceImpactHookInterface $impact_hook = null
 	) {
 		$this->services         = $services;
 		$this->transactions     = $transactions;
 		$this->capability_guard = $capability_guard;
 		$this->mapping_checker  = $mapping_checker ?? new NullExtraFieldMappingChecker();
+		$this->impact_hook      = $impact_hook ?? new NullServiceImpactHook();
 	}
 
 	/**
@@ -151,6 +161,10 @@ final class ServiceDomainService {
 					throw new CatalogValidationException( 'Service record not found.' );
 				}
 
+				if ( $existing->is_active() && ! $is_active ) {
+					$this->impact_hook->on_service_deactivating( $existing );
+				}
+
 				return $this->services->update(
 					$service_binary,
 					$names,
@@ -165,7 +179,45 @@ final class ServiceDomainService {
 	}
 
 	/**
-	 * Deletes a service configuration and its assignment links.
+	 * Deactivates a service while retaining configuration and assigned doctors' slots, removing eligibility and holds.
+	 *
+	 * @param string $service_uuid Canonical service UUID string.
+	 * @return ServiceRecord
+	 * @throws CatalogValidationException When unauthorized, UUID is invalid, or service is missing.
+	 */
+	public function deactivate( string $service_uuid ): ServiceRecord {
+		$this->assert_admin_authorized();
+
+		$service_binary = $this->parse_service_uuid( $service_uuid );
+
+		return $this->transactions->run(
+			function ( DatabaseConnectionInterface $conn ) use ( $service_binary ): ServiceRecord {
+				unset( $conn );
+
+				$existing = $this->services->lock_by_id( $service_binary );
+				if ( null === $existing ) {
+					throw new CatalogValidationException( 'Service record not found.' );
+				}
+
+				if ( $existing->is_active() ) {
+					$this->impact_hook->on_service_deactivating( $existing );
+				}
+
+				return $this->services->update(
+					$service_binary,
+					$existing->names(),
+					false,
+					$existing->gender_rule(),
+					$existing->min_age(),
+					$existing->max_age(),
+					$existing->extras()
+				);
+			}
+		);
+	}
+
+	/**
+	 * Deletes a service configuration and its assignment links after invalidating affected holds.
 	 *
 	 * @param string $service_uuid Canonical service UUID string.
 	 * @return bool
@@ -184,6 +236,8 @@ final class ServiceDomainService {
 				if ( null === $existing ) {
 					throw new CatalogValidationException( 'Service record not found.' );
 				}
+
+				$this->impact_hook->on_service_deleting( $existing );
 
 				return $this->services->delete_with_assignments( $service_binary );
 			}
