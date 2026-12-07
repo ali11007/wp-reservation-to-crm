@@ -30,7 +30,7 @@
         "sort-packages": true
     },
     "scripts": {
-        "lint:php": "parallel-lint src tests",
+        "lint:php": "parallel-lint mahan-clinic-booking.php uninstall.php src tests",
         "lint:wpcs": "phpcs",
         "lint": [
             "@lint:php",
