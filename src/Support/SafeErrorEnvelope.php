@@ -49,6 +49,19 @@ final class SafeErrorEnvelope {
 		'owner_id',
 		'pipeline_id',
 		'stage_id',
+		'first_name',
+		'last_name',
+		'full_name',
+		'customer',
+		'patient',
+		'payload',
+		'body',
+		'headers',
+		'captcha',
+		'challenge',
+		'answer',
+		'encrypted_mobile',
+		'session',
 	];
 
 	/**
@@ -273,7 +286,9 @@ final class SafeErrorEnvelope {
 	 * @return bool
 	 */
 	private static function is_sensitive_key( string $key ): bool {
-		$normalized = strtolower( str_replace( '-', '_', $key ) );
+		$snake      = preg_replace( '/([a-z0-9])([A-Z])/', '$1_$2', $key );
+		$base       = is_string( $snake ) ? $snake : $key;
+		$normalized = strtolower( str_replace( '-', '_', $base ) );
 
 		foreach ( self::SENSITIVE_KEY_TOKENS as $sensitive ) {
 			if ( false !== strpos( $normalized, $sensitive ) ) {
@@ -292,11 +307,18 @@ final class SafeErrorEnvelope {
 	 */
 	private static function scrub_query_secrets( string $value ): string {
 		$scrubbed = preg_replace(
-			'/([?&](?:api_?key|token|secret|password)=)[^&\s#]+/i',
+			'/([?&](?:api_?key|form_?token|hold_?token|commit_?token|token|secret|password)=)[^&\s#]+/i',
 			'$1[REDACTED]',
 			$value
 		);
+		$current  = is_string( $scrubbed ) ? $scrubbed : $value;
 
-		return is_string( $scrubbed ) ? $scrubbed : $value;
+		$scrubbed = preg_replace(
+			'/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]+/i',
+			'$1 [REDACTED]',
+			$current
+		);
+
+		return is_string( $scrubbed ) ? $scrubbed : $current;
 	}
 }
