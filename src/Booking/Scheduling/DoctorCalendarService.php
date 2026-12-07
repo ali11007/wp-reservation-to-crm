@@ -19,6 +19,7 @@ use MahanClinic\Booking\Booking\Slots\InvalidationPlan;
 use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
 use MahanClinic\Booking\Booking\Slots\SlotState;
 use MahanClinic\Booking\Http\CapabilityGuard;
+use MahanClinic\Booking\Support\Crypto;
 use MahanClinic\Booking\Support\Database\DatabaseConnectionInterface;
 use MahanClinic\Booking\Support\Database\QueryableDatabaseConnectionInterface;
 use MahanClinic\Booking\Support\Database\TransactionRunner;
@@ -111,6 +112,13 @@ final class DoctorCalendarService {
 	private $utc_now_provider;
 
 	/**
+	 * Calendar draft repository for atomic owner+tab draft deletion on save.
+	 *
+	 * @var CalendarDraftRepository
+	 */
+	private CalendarDraftRepository $drafts;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param QueryableDatabaseConnectionInterface $connection               Active connection.
@@ -124,6 +132,7 @@ final class DoctorCalendarService {
 	 * @param TimezoneAuthority                    $timezone_authority       WordPress timezone guard.
 	 * @param callable|null                        $current_user_id_provider Optional current WP user ID provider.
 	 * @param callable|null                        $utc_now_provider         Optional UTC now DateTimeImmutable provider.
+	 * @param CalendarDraftRepository|null         $drafts                   Optional draft repository.
 	 */
 	public function __construct(
 		QueryableDatabaseConnectionInterface $connection,
@@ -136,7 +145,8 @@ final class DoctorCalendarService {
 		CapabilityGuard $capability_guard,
 		TimezoneAuthority $timezone_authority,
 		?callable $current_user_id_provider = null,
-		?callable $utc_now_provider = null
+		?callable $utc_now_provider = null,
+		?CalendarDraftRepository $drafts = null
 	) {
 		$this->connection               = $connection;
 		$this->doctors                  = $doctors;
@@ -149,6 +159,7 @@ final class DoctorCalendarService {
 		$this->timezone_authority       = $timezone_authority;
 		$this->current_user_id_provider = $current_user_id_provider;
 		$this->utc_now_provider         = $utc_now_provider;
+		$this->drafts                   = $drafts ?? new CalendarDraftRepository( $connection );
 	}
 
 	/**
@@ -191,15 +202,64 @@ final class DoctorCalendarService {
 	}
 
 	/**
+	 * Loads a doctor's normalized 30-day saved calendar grid and canonical on-grid draft selection inside a caller transaction or read.
+	 *
+	 * @param string $doctor_uuid     Canonical doctor UUID string.
+	 * @param bool   $lock_for_update Whether to lock settings, doctor, and calendar revision FOR UPDATE.
+	 * @return array{
+	 *     grid:DoctorCalendarGridView,
+	 *     initial_selection:array<int, array{local_date:string,local_time:string,enabled:bool}>
+	 * }
+	 * @throws DoctorCalendarException When unauthorized, UUID is invalid, doctor/revisions missing, or settings uninitialized.
+	 */
+	public function load_calendar_snapshot( string $doctor_uuid, bool $lock_for_update = false ): array {
+		$this->assert_admin_authorized();
+		$doctor_binary = $this->parse_doctor_uuid( $doctor_uuid );
+
+		$settings = $lock_for_update ? $this->settings->lock_for_update() : $this->settings->get();
+		if ( null === $settings ) {
+			throw DoctorCalendarException::scheduling_uninitialized();
+		}
+
+		$wp_tz  = $this->timezone_authority->require_matching_mirror( $settings->site_timezone() );
+		$doctor = $lock_for_update ? $this->doctors->lock_by_id( $doctor_binary ) : $this->doctors->find_by_id( $doctor_binary );
+		$rev    = $lock_for_update ? $this->doctors->lock_calendar_revision( $doctor_binary ) : $this->doctors->find_calendar_revision( $doctor_binary );
+		if ( null === $doctor || null === $rev ) {
+			throw DoctorCalendarException::not_found();
+		}
+
+		$utc_now   = $this->capture_utc_now( $this->connection );
+		$generated = SlotGridGenerator::generate_horizon_grid( $settings->grid(), $utc_now, $wp_tz );
+		$horizon   = $generated->horizon();
+		$persisted = $this->slots->find_doctor_slots_in_horizon( $doctor_binary, $horizon->start_date(), $horizon->end_date() );
+
+		$grid_view         = $this->build_grid_view(
+			$doctor->doctor_id(),
+			$rev['revision'],
+			$settings->revision(),
+			$generated,
+			$persisted
+		);
+		$initial_selection = $this->extract_initial_selection( $generated, $persisted );
+
+		return [
+			'grid'              => $grid_view,
+			'initial_selection' => $initial_selection,
+		];
+	}
+
+	/**
 	 * Atomically saves a doctor's complete desired grid selection with global and doctor revision CAS.
 	 *
 	 * Lock order inside transaction: mc_scheduling_settings -> mc_calendar_revisions (doctor) ->
-	 * mc_doctor_slots (ascending slot_id) -> mc_slot_holds (ascending slot_id). Never locks mc_hold_contexts.
+	 * mc_doctor_slots (ascending slot_id) -> mc_slot_holds (ascending slot_id) -> mc_calendar_drafts. Never locks mc_hold_contexts.
 	 *
-	 * @param string                           $doctor_uuid             Canonical doctor UUID string.
-	 * @param array<int, array<string, mixed>> $desired_selections      Complete desired grid entries ({local_date, local_time, [enabled]}).
-	 * @param int                              $base_revision           Loaded doctor calendar revision.
+	 * @param string                           $doctor_uuid              Canonical doctor UUID string.
+	 * @param array<int, array<string, mixed>> $desired_selections       Complete desired grid entries ({local_date, local_time, [enabled]}).
+	 * @param int                              $base_revision            Loaded doctor calendar revision.
 	 * @param int                              $base_scheduling_revision Loaded global scheduling revision.
+	 * @param string|null                      $draft_uuid               Optional private draft UUID to delete only on success.
+	 * @param string|null                      $tab_nonce                Optional raw tab secret paired with owner when deleting draft.
 	 * @return DoctorCalendarSaveResult
 	 * @throws DoctorCalendarException When unauthorized, invalid, missing, or 409 CAS conflicts.
 	 */
@@ -207,12 +267,33 @@ final class DoctorCalendarService {
 		string $doctor_uuid,
 		array $desired_selections,
 		int $base_revision,
-		int $base_scheduling_revision
+		int $base_scheduling_revision,
+		?string $draft_uuid = null,
+		?string $tab_nonce = null
 	): DoctorCalendarSaveResult {
 		$this->assert_admin_authorized();
 		$doctor_binary  = $this->parse_doctor_uuid( $doctor_uuid );
 		$parsed_entries = $this->parse_desired_selections_shape( $desired_selections );
 		$actor_id       = $this->resolve_actor_user_id();
+
+		$draft_binary   = null;
+		$tab_nonce_hash = null;
+
+		if ( null !== $draft_uuid && ( null === $tab_nonce || '' === $tab_nonce ) ) {
+			throw DoctorCalendarException::invalid_input( 'Tab secret is required when saving with a calendar draft.' );
+		}
+
+		if ( null !== $draft_uuid ) {
+			$draft_binary = $this->parse_uuid_or_throw( $draft_uuid, 'Invalid draft UUID.' );
+		}
+
+		if ( null !== $tab_nonce ) {
+			if ( null === $actor_id ) {
+				throw DoctorCalendarException::forbidden();
+			}
+
+			$tab_nonce_hash = $this->validate_and_hash_tab_nonce( $tab_nonce );
+		}
 
 		return $this->transactions->run(
 			function ( DatabaseConnectionInterface $conn ) use (
@@ -220,161 +301,324 @@ final class DoctorCalendarService {
 				$parsed_entries,
 				$base_revision,
 				$base_scheduling_revision,
-				$actor_id
+				$actor_id,
+				$draft_binary,
+				$tab_nonce_hash
 			): DoctorCalendarSaveResult {
-				// 1. Lock global scheduling settings first.
-				$settings = $this->settings->lock_for_update();
-				if ( null === $settings ) {
-					throw DoctorCalendarException::scheduling_uninitialized();
-				}
-
-				$wp_tz = $this->timezone_authority->require_matching_mirror( $settings->site_timezone() );
-
-				// 2. Lock doctor and target calendar revision second.
-				$doctor = $this->doctors->lock_by_id( $doctor_binary );
-				$rev    = $this->doctors->lock_calendar_revision( $doctor_binary );
-				if ( null === $doctor || null === $rev ) {
-					throw DoctorCalendarException::not_found();
-				}
-
-				// 3. Reject stale global or doctor revision with 409 and zero writes.
-				if ( $rev['revision'] !== $base_revision || $settings->revision() !== $base_scheduling_revision ) {
-					// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Integer conflict revisions only.
-					throw DoctorCalendarException::conflict( $rev['revision'], $settings->revision() );
-				}
-
-				// 4. Validate every requested slot position against current horizon, grid, and DST rules.
-				$utc_now   = $this->capture_utc_now( $conn );
-				$generated = SlotGridGenerator::generate_horizon_grid( $settings->grid(), $utc_now, $wp_tz );
-				$horizon   = $generated->horizon();
-
-				$desired_enabled_candidates = [];
-				foreach ( $parsed_entries as $coord => $entry ) {
-					$candidate = SlotGridGenerator::validate_slot_position(
-						$settings->grid(),
-						$horizon,
-						$entry['local_date'],
-						$entry['local_time'],
-						$wp_tz
-					);
-					if ( $entry['enabled'] ) {
-						$desired_enabled_candidates[ $coord ] = $candidate;
-					}
-				}
-
-				// 5. Lock existing horizon slots in ascending slot_id order.
-				$locked_slots      = $this->slots->lock_doctor_slots_in_date_range(
+				return $this->execute_save_in_transaction(
+					$conn,
 					$doctor_binary,
-					$horizon->start_date(),
-					$horizon->end_date()
-				);
-				$existing_by_coord = [];
-				foreach ( $locked_slots as $slot ) {
-					$coord                       = $this->coord_from_slot( $slot );
-					$existing_by_coord[ $coord ] = $slot;
-				}
-
-				$disable_slot_ids      = [];
-				$enable_existing_slots = [];
-				$protected_coords      = [];
-
-				foreach ( $locked_slots as $slot ) {
-					$coord = $this->coord_from_slot( $slot );
-
-					// Preserve booked, needs_review_locked, and booking_in_progress rows untouched.
-					if ( $slot->is_terminal_or_locked() ) {
-						$protected_coords[ $coord ] = true;
-						continue;
-					}
-
-					if ( SlotState::AVAILABLE === $slot->state() ) {
-						if ( ! isset( $desired_enabled_candidates[ $coord ] ) ) {
-							$disable_slot_ids[] = $slot->slot_id_binary();
-						}
-					} elseif ( isset( $desired_enabled_candidates[ $coord ] ) ) {
-						$enable_existing_slots[] = $slot;
-					}
-				}
-
-				$create_candidates = [];
-				foreach ( $desired_enabled_candidates as $coord => $candidate ) {
-					if ( ! isset( $existing_by_coord[ $coord ] ) && ! isset( $protected_coords[ $coord ] ) ) {
-						$create_candidates[] = $candidate;
-					}
-				}
-
-				// 6. No-op detection: equal configurable configuration writes nothing and keeps revision unchanged.
-				if ( [] === $disable_slot_ids && [] === $enable_existing_slots && [] === $create_candidates ) {
-					$view = $this->build_grid_view(
-						$doctor->doctor_id(),
-						$rev['revision'],
-						$settings->revision(),
-						$generated,
-						$locked_slots
-					);
-
-					return new DoctorCalendarSaveResult(
-						false,
-						$rev['revision'],
-						$rev['revision'],
-						$settings->revision(),
-						null,
-						$view
-					);
-				}
-
-				// 7. Apply atomic holds invalidation, disables, enables, creations, and single revision bump.
-				$invalidation_result = null;
-				if ( [] !== $disable_slot_ids ) {
-					$invalidation_result = $this->invalidator->invalidate_prelocked_slots(
-						$locked_slots,
-						InvalidationPlan::disable_slots( $disable_slot_ids )
-					);
-				}
-
-				foreach ( $enable_existing_slots as $slot ) {
-					$this->slots->set_admin_availability( $slot, SlotState::AVAILABLE );
-				}
-
-				foreach ( $create_candidates as $candidate ) {
-					$this->slots->create_configured_slot(
-						Uuid::generate_v4_binary(),
-						$doctor_binary,
-						$candidate->local_date(),
-						$candidate->local_start_time(),
-						$candidate->starts_at_utc(),
-						$candidate->ends_at_utc(),
-						SlotState::AVAILABLE,
-						true
-					);
-				}
-
-				$this->doctors->increment_calendar_revision( $doctor_binary, $actor_id );
-				$new_revision = $rev['revision'] + 1;
-				$reloaded     = $this->slots->find_doctor_slots_in_horizon(
-					$doctor_binary,
-					$horizon->start_date(),
-					$horizon->end_date()
-				);
-
-				$view = $this->build_grid_view(
-					$doctor->doctor_id(),
-					$new_revision,
-					$settings->revision(),
-					$generated,
-					$reloaded
-				);
-
-				return new DoctorCalendarSaveResult(
-					true,
-					$rev['revision'],
-					$new_revision,
-					$settings->revision(),
-					$invalidation_result,
-					$view
+					$parsed_entries,
+					$base_revision,
+					$base_scheduling_revision,
+					$actor_id,
+					$draft_binary,
+					$tab_nonce_hash,
+					false
 				);
 			}
 		);
+	}
+
+	/**
+	 * Atomically saves a doctor's calendar from a private owner+tab draft, deleting only that draft on success and preserving it on 409 conflict.
+	 *
+	 * @param string $draft_uuid    Canonical draft UUID string.
+	 * @param string $raw_tab_nonce Raw per-tab secret.
+	 * @return DoctorCalendarSaveResult
+	 * @throws CalendarDraftException When draft is missing, expired, or belongs to another owner/tab.
+	 * @throws DoctorCalendarException When unauthorized, invalid, or 409 calendar_conflict occurs.
+	 */
+	public function save_calendar_from_draft( string $draft_uuid, string $raw_tab_nonce ): DoctorCalendarSaveResult {
+		$this->assert_admin_authorized();
+		$actor_id = $this->resolve_actor_user_id();
+		if ( null === $actor_id || ! $this->capability_guard->can_manage( $actor_id ) ) {
+			throw DoctorCalendarException::forbidden();
+		}
+
+		$draft_binary   = $this->parse_uuid_or_throw( $draft_uuid, 'Invalid draft UUID.' );
+		$tab_nonce_hash = $this->validate_and_hash_tab_nonce( $raw_tab_nonce );
+
+		$pre_draft = $this->drafts->find_unexpired_by_id_for_owner_tab( $draft_binary, $actor_id, $tab_nonce_hash );
+		if ( null === $pre_draft ) {
+			throw CalendarDraftException::not_found();
+		}
+
+		$doctor_binary = $pre_draft->doctor_id_binary();
+
+		return $this->transactions->run(
+			function ( DatabaseConnectionInterface $conn ) use (
+				$doctor_binary,
+				$actor_id,
+				$draft_binary,
+				$tab_nonce_hash
+			): DoctorCalendarSaveResult {
+				return $this->execute_save_in_transaction(
+					$conn,
+					$doctor_binary,
+					[],
+					0,
+					0,
+					$actor_id,
+					$draft_binary,
+					$tab_nonce_hash,
+					true
+				);
+			}
+		);
+	}
+
+	/**
+	 * Executes complete-grid CAS validation, slot mutations, hold invalidation, and optional draft deletion inside an active transaction.
+	 *
+	 * @param DatabaseConnectionInterface                                            $conn                     Active transaction connection.
+	 * @param string                                                                 $doctor_binary            16-byte binary doctor UUID.
+	 * @param array<string, array{local_date:string,local_time:string,enabled:bool}> $parsed_entries  Normalized entries (when not loading locked draft).
+	 * @param int                                                                    $base_revision            Base doctor revision.
+	 * @param int                                                                    $base_scheduling_revision Base scheduling revision.
+	 * @param int|null                                                               $actor_id                 Acting admin user ID.
+	 * @param string|null                                                            $draft_binary             Optional 16-byte binary draft UUID.
+	 * @param string|null                                                            $tab_nonce_hash           Optional 32-byte binary tab secret digest.
+	 * @param bool                                                                   $require_existing_draft   Whether to lock and read selections/bases from draft.
+	 * @return DoctorCalendarSaveResult
+	 * @throws CalendarDraftException  When required draft disappeared or expired concurrently.
+	 * @throws DoctorCalendarException When settings/doctor missing or 409 CAS conflict occurs.
+	 */
+	private function execute_save_in_transaction(
+		DatabaseConnectionInterface $conn,
+		string $doctor_binary,
+		array $parsed_entries,
+		int $base_revision,
+		int $base_scheduling_revision,
+		?int $actor_id,
+		?string $draft_binary,
+		?string $tab_nonce_hash,
+		bool $require_existing_draft
+	): DoctorCalendarSaveResult {
+		// 1. Lock global scheduling settings first.
+		$settings = $this->settings->lock_for_update();
+		if ( null === $settings ) {
+			throw DoctorCalendarException::scheduling_uninitialized();
+		}
+
+		$wp_tz = $this->timezone_authority->require_matching_mirror( $settings->site_timezone() );
+
+		// 2. Lock doctor and target calendar revision second.
+		$doctor = $this->doctors->lock_by_id( $doctor_binary );
+		$rev    = $this->doctors->lock_calendar_revision( $doctor_binary );
+		if ( null === $doctor || null === $rev ) {
+			throw DoctorCalendarException::not_found();
+		}
+
+		if ( $require_existing_draft ) {
+			$locked_draft = $this->drafts->lock_unexpired_by_id_for_owner_tab(
+				(string) $draft_binary,
+				(int) $actor_id,
+				(string) $tab_nonce_hash
+			);
+			if ( null === $locked_draft ) {
+				throw CalendarDraftException::not_found();
+			}
+
+			$parsed_entries           = $this->parse_desired_selections_shape( $locked_draft->selection() );
+			$base_revision            = $locked_draft->base_revision();
+			$base_scheduling_revision = $locked_draft->base_scheduling_revision();
+		}
+
+		// 3. Reject stale global or doctor revision with 409 and zero writes (draft remains intact).
+		if ( $rev['revision'] !== $base_revision || $settings->revision() !== $base_scheduling_revision ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Integer conflict revisions only.
+			throw DoctorCalendarException::conflict( $rev['revision'], $settings->revision() );
+		}
+
+		// 4. Validate every requested slot position against current horizon, grid, and DST rules.
+		$utc_now   = $this->capture_utc_now( $conn );
+		$generated = SlotGridGenerator::generate_horizon_grid( $settings->grid(), $utc_now, $wp_tz );
+		$horizon   = $generated->horizon();
+
+		$desired_enabled_candidates = [];
+		foreach ( $parsed_entries as $coord => $entry ) {
+			$candidate = SlotGridGenerator::validate_slot_position(
+				$settings->grid(),
+				$horizon,
+				$entry['local_date'],
+				$entry['local_time'],
+				$wp_tz
+			);
+			if ( $entry['enabled'] ) {
+				$desired_enabled_candidates[ $coord ] = $candidate;
+			}
+		}
+
+		// 5. Lock existing horizon slots in ascending slot_id order.
+		$locked_slots      = $this->slots->lock_doctor_slots_in_date_range(
+			$doctor_binary,
+			$horizon->start_date(),
+			$horizon->end_date()
+		);
+		$existing_by_coord = [];
+		foreach ( $locked_slots as $slot ) {
+			$coord                       = $this->coord_from_slot( $slot );
+			$existing_by_coord[ $coord ] = $slot;
+		}
+
+		$disable_slot_ids      = [];
+		$enable_existing_slots = [];
+		$protected_coords      = [];
+
+		foreach ( $locked_slots as $slot ) {
+			$coord = $this->coord_from_slot( $slot );
+
+			// Preserve booked, needs_review_locked, and booking_in_progress rows untouched.
+			if ( $slot->is_terminal_or_locked() ) {
+				$protected_coords[ $coord ] = true;
+				continue;
+			}
+
+			if ( SlotState::AVAILABLE === $slot->state() ) {
+				if ( ! isset( $desired_enabled_candidates[ $coord ] ) ) {
+					$disable_slot_ids[] = $slot->slot_id_binary();
+				}
+			} elseif ( isset( $desired_enabled_candidates[ $coord ] ) ) {
+				$enable_existing_slots[] = $slot;
+			}
+		}
+
+		$create_candidates = [];
+		foreach ( $desired_enabled_candidates as $coord => $candidate ) {
+			if ( ! isset( $existing_by_coord[ $coord ] ) && ! isset( $protected_coords[ $coord ] ) ) {
+				$create_candidates[] = $candidate;
+			}
+		}
+
+		// 6. No-op detection: equal configurable configuration writes nothing to slots/revisions and deletes only matching draft.
+		if ( [] === $disable_slot_ids && [] === $enable_existing_slots && [] === $create_candidates ) {
+			$draft_deleted = $this->delete_matching_draft_in_tx( $actor_id, $doctor_binary, $tab_nonce_hash, $draft_binary );
+			$view          = $this->build_grid_view(
+				$doctor->doctor_id(),
+				$rev['revision'],
+				$settings->revision(),
+				$generated,
+				$locked_slots
+			);
+
+			return new DoctorCalendarSaveResult(
+				false,
+				$rev['revision'],
+				$rev['revision'],
+				$settings->revision(),
+				null,
+				$view,
+				$draft_deleted
+			);
+		}
+
+		// 7. Apply atomic holds invalidation, disables, enables, creations, single revision bump, and draft deletion.
+		$invalidation_result = null;
+		if ( [] !== $disable_slot_ids ) {
+			$invalidation_result = $this->invalidator->invalidate_prelocked_slots(
+				$locked_slots,
+				InvalidationPlan::disable_slots( $disable_slot_ids )
+			);
+		}
+
+		foreach ( $enable_existing_slots as $slot ) {
+			$this->slots->set_admin_availability( $slot, SlotState::AVAILABLE );
+		}
+
+		foreach ( $create_candidates as $candidate ) {
+			$this->slots->create_configured_slot(
+				Uuid::generate_v4_binary(),
+				$doctor_binary,
+				$candidate->local_date(),
+				$candidate->local_start_time(),
+				$candidate->starts_at_utc(),
+				$candidate->ends_at_utc(),
+				SlotState::AVAILABLE,
+				true
+			);
+		}
+
+		$this->doctors->increment_calendar_revision( $doctor_binary, $actor_id );
+		$new_revision  = $rev['revision'] + 1;
+		$draft_deleted = $this->delete_matching_draft_in_tx( $actor_id, $doctor_binary, $tab_nonce_hash, $draft_binary );
+		$reloaded      = $this->slots->find_doctor_slots_in_horizon(
+			$doctor_binary,
+			$horizon->start_date(),
+			$horizon->end_date()
+		);
+
+		$view = $this->build_grid_view(
+			$doctor->doctor_id(),
+			$new_revision,
+			$settings->revision(),
+			$generated,
+			$reloaded
+		);
+
+		return new DoctorCalendarSaveResult(
+			true,
+			$rev['revision'],
+			$new_revision,
+			$settings->revision(),
+			$invalidation_result,
+			$view,
+			$draft_deleted
+		);
+	}
+
+	/**
+	 * Deletes only the caller's matching owner+doctor+tab draft inside the active save transaction.
+	 *
+	 * @param int|null    $actor_id       Authenticated admin user ID.
+	 * @param string      $doctor_binary  16-byte binary doctor UUID.
+	 * @param string|null $tab_nonce_hash 32-byte binary SHA-256 tab digest, or null when not saving a draft.
+	 * @param string|null $draft_binary   Optional 16-byte binary draft UUID.
+	 * @return bool
+	 */
+	private function delete_matching_draft_in_tx(
+		?int $actor_id,
+		string $doctor_binary,
+		?string $tab_nonce_hash,
+		?string $draft_binary
+	): bool {
+		if ( null === $tab_nonce_hash || null === $actor_id ) {
+			return false;
+		}
+
+		return $this->drafts->delete_for_owner_doctor_tab(
+			$actor_id,
+			$doctor_binary,
+			$tab_nonce_hash,
+			$draft_binary
+		) > 0;
+	}
+
+	/**
+	 * Extracts canonical on-grid selection entries from generated candidates and persisted slots (excluding off-grid preserved rows).
+	 *
+	 * @param GeneratedGrid      $generated Generated horizon grid.
+	 * @param DoctorSlotRecord[] $persisted Persisted horizon slots.
+	 * @return array<int, array{local_date:string,local_time:string,enabled:bool}>
+	 */
+	private function extract_initial_selection( GeneratedGrid $generated, array $persisted ): array {
+		$persisted_by_coord = [];
+		foreach ( $persisted as $slot ) {
+			$persisted_by_coord[ $this->coord_from_slot( $slot ) ] = $slot;
+		}
+
+		$entries = [];
+		foreach ( $generated->candidates() as $candidate ) {
+			$coord     = $candidate->local_date() . '|' . $candidate->local_time_hm();
+			$slot      = $persisted_by_coord[ $coord ] ?? null;
+			$entries[] = [
+				'local_date' => $candidate->local_date(),
+				'local_time' => $candidate->local_time_hm(),
+				'enabled'    => null !== $slot && $slot->enabled(),
+			];
+		}
+
+		return $entries;
 	}
 
 	/**
@@ -578,11 +822,40 @@ final class DoctorCalendarService {
 	 * @throws DoctorCalendarException When UUID is malformed.
 	 */
 	private function parse_doctor_uuid( string $doctor_uuid ): string {
+		return $this->parse_uuid_or_throw( $doctor_uuid, 'Invalid doctor UUID.' );
+	}
+
+	/**
+	 * Validates and converts a canonical UUID string to 16-byte binary.
+	 *
+	 * @param string $uuid    Canonical UUID string.
+	 * @param string $message Error message on failure.
+	 * @return string 16-byte binary UUID.
+	 * @throws DoctorCalendarException When UUID is malformed.
+	 */
+	private function parse_uuid_or_throw( string $uuid, string $message ): string {
 		try {
-			return Uuid::to_binary( trim( $doctor_uuid ) );
+			return Uuid::to_binary( trim( $uuid ) );
 		} catch ( InvalidArgumentException $exception ) {
 			unset( $exception );
-			throw DoctorCalendarException::invalid_input( 'Invalid doctor UUID.' );
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed caller error literal.
+			throw DoctorCalendarException::invalid_input( $message );
+		}
+	}
+
+	/**
+	 * Validates a raw per-tab secret and hashes it into a 32-byte binary SHA-256 digest.
+	 *
+	 * @param string $raw_tab_nonce Raw per-tab editor secret.
+	 * @return string 32-byte binary digest.
+	 * @throws DoctorCalendarException When tab nonce format is invalid.
+	 */
+	private function validate_and_hash_tab_nonce( string $raw_tab_nonce ): string {
+		try {
+			return CalendarDraftRepository::hash_valid_tab_nonce( $raw_tab_nonce );
+		} catch ( CalendarDraftException $exception ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed domain validation message.
+			throw DoctorCalendarException::invalid_input( $exception->getMessage() );
 		}
 	}
 

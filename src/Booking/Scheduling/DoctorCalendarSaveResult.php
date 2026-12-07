@@ -59,14 +59,22 @@ final class DoctorCalendarSaveResult {
 	private DoctorCalendarGridView $grid;
 
 	/**
+	 * Whether a matching owner+tab calendar draft was deleted in the same transaction.
+	 *
+	 * @var bool
+	 */
+	private bool $draft_deleted;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param bool                    $changed             Whether mutations were persisted.
 	 * @param int                     $previous_revision   Prior doctor revision.
 	 * @param int                     $current_revision    Resulting doctor revision.
 	 * @param int                     $scheduling_revision Verified global scheduling revision.
-	 * @param InvalidationResult|null $invalidation       Invalidation outcome if disabled slots ran.
+	 * @param InvalidationResult|null $invalidation        Invalidation outcome if disabled slots ran.
 	 * @param DoctorCalendarGridView  $grid                Normalized calendar view after save.
+	 * @param bool                    $draft_deleted       Whether a matching owner+tab draft was deleted.
 	 */
 	public function __construct(
 		bool $changed,
@@ -74,7 +82,8 @@ final class DoctorCalendarSaveResult {
 		int $current_revision,
 		int $scheduling_revision,
 		?InvalidationResult $invalidation,
-		DoctorCalendarGridView $grid
+		DoctorCalendarGridView $grid,
+		bool $draft_deleted = false
 	) {
 		$this->changed             = $changed;
 		$this->previous_revision   = $previous_revision;
@@ -82,6 +91,7 @@ final class DoctorCalendarSaveResult {
 		$this->scheduling_revision = $scheduling_revision;
 		$this->invalidation        = $invalidation;
 		$this->grid                = $grid;
+		$this->draft_deleted       = $draft_deleted;
 	}
 
 	/**
@@ -136,5 +146,14 @@ final class DoctorCalendarSaveResult {
 	 */
 	public function grid(): DoctorCalendarGridView {
 		return $this->grid;
+	}
+
+	/**
+	 * Returns whether a matching owner+tab calendar draft was deleted in this save transaction.
+	 *
+	 * @return bool
+	 */
+	public function draft_deleted(): bool {
+		return $this->draft_deleted;
 	}
 }
