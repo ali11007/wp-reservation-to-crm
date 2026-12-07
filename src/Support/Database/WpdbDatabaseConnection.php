@@ -9,13 +9,14 @@ declare( strict_types=1 );
 
 namespace MahanClinic\Booking\Support\Database;
 
+use InvalidArgumentException;
 use mysqli;
 use mysqli_sql_exception;
 
 /**
  * Wraps WordPress $wpdb with exception-based error reporting and MySQL error-code extraction.
  */
-final class WpdbDatabaseConnection implements DatabaseConnectionInterface {
+final class WpdbDatabaseConnection implements QueryableDatabaseConnectionInterface {
 
 	/**
 	 * WordPress $wpdb instance or compatible test stub.
@@ -122,6 +123,71 @@ final class WpdbDatabaseConnection implements DatabaseConnectionInterface {
 	}
 
 	/**
+	 * Executes a SQL query returning associative rows.
+	 *
+	 * @param string            $sql    SQL query using optional positional '?' placeholders.
+	 * @param array<int, mixed> $params Positional scalar/null parameters.
+	 * @return array<int, array<string, mixed>>
+	 * @throws DatabaseQueryException When execution fails.
+	 */
+	public function get_rows( string $sql, array $params = [] ): array {
+		$prepared = $this->prepare_sql( $sql, $params );
+
+		if ( property_exists( $this->wpdb, 'last_error' ) ) {
+			$this->wpdb->last_error = '';
+		}
+
+		if ( ! method_exists( $this->wpdb, 'get_results' ) ) {
+			throw new DatabaseQueryException( 'WordPress database connection does not support get_results().' );
+		}
+
+		$output_type = defined( 'ARRAY_A' ) ? ARRAY_A : 'ARRAY_A';
+
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Prepared via prepare_sql() above when parameters exist.
+			$rows = $this->wpdb->get_results( $prepared, $output_type );
+		} catch ( mysqli_sql_exception $exception ) {
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal database metadata passed into non-output exception.
+			throw new DatabaseQueryException(
+				'Database row query failed.',
+				(int) $exception->getCode(),
+				$exception->getSqlState(),
+				$exception
+			);
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		$last_error = ( property_exists( $this->wpdb, 'last_error' ) && is_string( $this->wpdb->last_error ) )
+			? $this->wpdb->last_error
+			: '';
+
+		if ( null === $rows || '' !== $last_error || ! is_array( $rows ) ) {
+			throw $this->build_query_exception( 'Database row query failed.' );
+		}
+
+		return array_values( $rows );
+	}
+
+	/**
+	 * Executes a parameterized DML/DDL statement and returns affected row count.
+	 *
+	 * @param string            $sql    SQL statement using optional positional '?' placeholders.
+	 * @param array<int, mixed> $params Positional scalar/null parameters.
+	 * @return int
+	 * @throws DatabaseQueryException When execution fails.
+	 */
+	public function execute( string $sql, array $params = [] ): int {
+		$prepared = $this->prepare_sql( $sql, $params );
+		$result   = $this->query( $prepared );
+
+		if ( is_int( $result ) ) {
+			return max( 0, $result );
+		}
+
+		return 0;
+	}
+
+	/**
 	 * Sets error suppression on $wpdb when supported.
 	 *
 	 * @param bool $suppress Whether to suppress error output.
@@ -168,5 +234,87 @@ final class WpdbDatabaseConnection implements DatabaseConnectionInterface {
 		}
 
 		return new DatabaseQueryException( $message, $error_code, $sql_state );
+	}
+
+	/**
+	 * Binds positional '?' placeholders using $wpdb->prepare() when parameters are provided.
+	 *
+	 * @param string            $sql    SQL template.
+	 * @param array<int, mixed> $params Positional parameters.
+	 * @return string Prepared SQL statement.
+	 * @throws InvalidArgumentException When placeholder count or parameter type is invalid.
+	 * @throws DatabaseQueryException When $wpdb->prepare() is unavailable or fails.
+	 */
+	private function prepare_sql( string $sql, array $params ): string {
+		if ( [] === $params ) {
+			return $sql;
+		}
+
+		$values       = array_values( $params );
+		$param_index  = 0;
+		$prepare_args = [];
+
+		$converted = preg_replace_callback(
+			"/'(?:\\\\.|[^'])*'|\\?/",
+			static function ( array $matches ) use ( $values, &$param_index, &$prepare_args ): string {
+				if ( '?' !== $matches[0] ) {
+					return str_replace( '%', '%%', $matches[0] );
+				}
+
+				if ( ! array_key_exists( $param_index, $values ) ) {
+					throw new InvalidArgumentException( 'Too few parameters supplied for SQL placeholders.' );
+				}
+
+				$value = $values[ $param_index ];
+				++$param_index;
+
+				if ( null === $value ) {
+					return 'NULL';
+				}
+
+				if ( is_int( $value ) ) {
+					$prepare_args[] = $value;
+					return '%d';
+				}
+
+				if ( is_float( $value ) ) {
+					$prepare_args[] = $value;
+					return '%f';
+				}
+
+				if ( is_bool( $value ) ) {
+					$prepare_args[] = $value ? 1 : 0;
+					return '%d';
+				}
+
+				if ( is_string( $value ) ) {
+					$prepare_args[] = $value;
+					return '%s';
+				}
+
+				throw new InvalidArgumentException( 'Unsupported SQL parameter type.' );
+			},
+			$sql
+		);
+
+		if ( ! is_string( $converted ) || count( $values ) !== $param_index ) {
+			throw new InvalidArgumentException( 'SQL placeholder count does not match supplied parameters.' );
+		}
+
+		if ( [] === $prepare_args ) {
+			return $converted;
+		}
+
+		if ( ! method_exists( $this->wpdb, 'prepare' ) ) {
+			throw new DatabaseQueryException( 'WordPress database connection does not support prepare().' );
+		}
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $converted contains validated placeholders derived above.
+		$prepared = $this->wpdb->prepare( $converted, $prepare_args );
+		if ( ! is_string( $prepared ) || '' === $prepared ) {
+			throw new DatabaseQueryException( 'Failed to prepare SQL statement.' );
+		}
+
+		return $prepared;
 	}
 }
