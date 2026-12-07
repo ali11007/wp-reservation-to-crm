@@ -126,4 +126,44 @@ final class SlotHoldRepository {
 
 		return 1 === $affected;
 	}
+
+	/**
+	 * Returns a binary-slot-ID lookup set of unexpired active holds without exposing context hashes or tokens.
+	 *
+	 * @param string[] $slot_ids_binary Candidate 16-byte binary slot UUIDs.
+	 * @return array<string, bool> Map keyed by 16-byte binary slot_id => true for active holds.
+	 * @throws SlotStateException When any candidate slot ID is invalid.
+	 */
+	public function find_active_held_slot_id_set( array $slot_ids_binary ): array {
+		if ( [] === $slot_ids_binary ) {
+			return [];
+		}
+
+		try {
+			$sorted_ids = Uuid::sort_binary( $slot_ids_binary );
+		} catch ( InvalidArgumentException $exception ) {
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exception chaining.
+			throw new SlotStateException( $exception->getMessage(), 0, $exception );
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$placeholders = implode( ', ', array_fill( 0, count( $sorted_ids ), '?' ) );
+		$table        = $this->config->table_name( 'mc_slot_holds' );
+
+		$rows = $this->connection->get_rows(
+			"SELECT `slot_id` FROM `{$table}` WHERE `slot_id` IN ({$placeholders}) AND `expires_at` > UTC_TIMESTAMP(6)",
+			$sorted_ids
+		);
+
+		$held = [];
+		foreach ( $rows as $row ) {
+			if ( isset( $row['slot_id'] ) && is_string( $row['slot_id'] ) ) {
+				$held[ $row['slot_id'] ] = true;
+			}
+		}
+
+		return $held;
+	}
 }

@@ -261,6 +261,33 @@ final class DoctorRepository {
 	}
 
 	/**
+	 * Finds the doctor's mc_calendar_revisions row without locking.
+	 *
+	 * @param string $doctor_id_binary 16-byte binary UUID.
+	 * @return array{doctor_id:string,revision:int,scheduling_revision:int}|null
+	 */
+	public function find_calendar_revision( string $doctor_id_binary ): ?array {
+		$this->assert_doctor_binary( $doctor_id_binary );
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$rev_table = $this->config->table_name( 'mc_calendar_revisions' );
+		$rows      = $this->connection->get_rows(
+			"SELECT `doctor_id`, `revision`, `scheduling_revision` FROM `{$rev_table}` WHERE `doctor_id` = ?",
+			[ $doctor_id_binary ]
+		);
+
+		if ( [] === $rows ) {
+			return null;
+		}
+
+		return [
+			'doctor_id'           => (string) $rows[0]['doctor_id'],
+			'revision'            => (int) $rows[0]['revision'],
+			'scheduling_revision' => (int) $rows[0]['scheduling_revision'],
+		];
+	}
+
+	/**
 	 * Locks the doctor's mc_calendar_revisions row FOR UPDATE.
 	 *
 	 * @param string $doctor_id_binary 16-byte binary UUID.
