@@ -397,6 +397,26 @@ final class CalendarDraftRepository {
 	}
 
 	/**
+	 * Returns total count of all persisted draft rows without exposing any owner, doctor, or selection data (IMP-018).
+	 *
+	 * @return int
+	 */
+	public function count_all(): int {
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->table_name();
+		$rows  = $this->connection->get_rows(
+			"SELECT COUNT(*) AS `draft_count` FROM `{$table}`"
+		);
+
+		if ( [] === $rows || ! isset( $rows[0]['draft_count'] ) ) {
+			return 0;
+		}
+
+		return max( 0, (int) $rows[0]['draft_count'] );
+	}
+
+	/**
 	 * Deletes all drafts inside a controlled timezone migration transaction (IMP-018 / TZ-22).
 	 *
 	 * @return int Number of deleted draft rows.

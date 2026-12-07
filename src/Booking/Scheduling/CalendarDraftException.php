@@ -25,6 +25,7 @@ final class CalendarDraftException extends RuntimeException {
 	public const CODE_INVALID_INPUT    = 'invalid_draft_request';
 	public const CODE_INVALID_IF_MATCH = 'invalid_if_match';
 	public const CODE_UNINITIALIZED    = 'scheduling_uninitialized';
+	public const CODE_MAINTENANCE      = 'scheduling_maintenance_mode';
 
 	/**
 	 * Machine error code.
@@ -127,6 +128,19 @@ final class CalendarDraftException extends RuntimeException {
 			'Global scheduling settings must be configured before accessing calendar drafts.',
 			409,
 			self::CODE_UNINITIALIZED
+		);
+	}
+
+	/**
+	 * Builds a 503 maintenance-mode failure when timezone migration is in progress.
+	 *
+	 * @return self
+	 */
+	public static function maintenance_mode(): self {
+		return new self(
+			'Scheduling is temporarily in maintenance mode during timezone migration.',
+			503,
+			self::CODE_MAINTENANCE
 		);
 	}
 

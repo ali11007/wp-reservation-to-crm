@@ -23,6 +23,7 @@ final class SchedulingSettingsException extends RuntimeException {
 	public const CODE_CONFLICT              = 'scheduling_conflict';
 	public const CODE_CONFIRMATION_REQUIRED = 'global_change_confirmation_required';
 	public const CODE_UNAVAILABLE           = 'scheduling_unavailable';
+	public const CODE_MAINTENANCE           = 'scheduling_maintenance_mode';
 
 	/**
 	 * Machine error code.
@@ -92,6 +93,19 @@ final class SchedulingSettingsException extends RuntimeException {
 			409,
 			self::CODE_CONFIRMATION_REQUIRED,
 			$warning
+		);
+	}
+
+	/**
+	 * Builds a 503 maintenance-mode failure when timezone migration is in progress.
+	 *
+	 * @return self
+	 */
+	public static function maintenance_mode(): self {
+		return new self(
+			'Scheduling is temporarily in maintenance mode during timezone migration.',
+			503,
+			self::CODE_MAINTENANCE
 		);
 	}
 

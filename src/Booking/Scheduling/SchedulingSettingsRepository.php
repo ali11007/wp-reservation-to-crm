@@ -168,6 +168,37 @@ final class SchedulingSettingsRepository {
 	}
 
 	/**
+	 * Updates mc_scheduling_settings.site_timezone mirror and increments revision atomically during controlled migration (TZ §4).
+	 *
+	 * @param string $site_timezone Validated canonical new WordPress IANA timezone identifier.
+	 * @return SchedulingSettingsRecord
+	 * @throws SchedulingSettingsException When singleton row does not exist or reload fails.
+	 */
+	public function update_timezone_mirror_and_increment_revision( string $site_timezone ): SchedulingSettingsRecord {
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table    = $this->config->table_name( 'mc_scheduling_settings' );
+		$affected = $this->connection->execute(
+			"UPDATE `{$table}` SET `site_timezone` = ?, `revision` = `revision` + 1, `updated_at` = UTC_TIMESTAMP(6) WHERE `settings_id` = ?",
+			[
+				trim( $site_timezone ),
+				SchedulingSettingsRecord::SETTINGS_ID,
+			]
+		);
+
+		if ( 1 !== $affected ) {
+			throw new SchedulingSettingsException( 'Failed to update scheduling timezone mirror and revision.' );
+		}
+
+		$loaded = $this->get();
+		if ( null === $loaded ) {
+			throw new SchedulingSettingsException( 'Migrated scheduling settings could not be loaded.' );
+		}
+
+		return $loaded;
+	}
+
+	/**
 	 * Locks all live doctor calendar revision rows in ascending binary doctor_id order FOR UPDATE.
 	 *
 	 * Must be called after locking mc_scheduling_settings and before locking mc_doctor_slots.

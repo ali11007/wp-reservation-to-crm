@@ -9,10 +9,12 @@ declare( strict_types=1 );
 
 namespace MahanClinic\Booking\Booking\Slots;
 
+use DateTimeImmutable;
 use InvalidArgumentException;
 use MahanClinic\Booking\Support\Database\QueryableDatabaseConnectionInterface;
 use MahanClinic\Booking\Support\Database\UtcSessionGuard;
 use MahanClinic\Booking\Support\NonSecretConfig;
+use MahanClinic\Booking\Support\Time\InstantCodec;
 use MahanClinic\Booking\Support\Uuid;
 
 /**
@@ -165,5 +167,45 @@ final class SlotHoldRepository {
 		}
 
 		return $held;
+	}
+
+	/**
+	 * Returns hold expiry UTC instants keyed by binary slot_id without exposing context hashes or hold tokens.
+	 *
+	 * @param string[] $slot_ids_binary Candidate 16-byte binary slot UUIDs.
+	 * @return array<string, DateTimeImmutable> Map keyed by 16-byte binary slot_id => UTC expires_at.
+	 * @throws SlotStateException When any candidate slot ID is invalid.
+	 */
+	public function find_hold_expiries_by_slot_ids( array $slot_ids_binary ): array {
+		if ( [] === $slot_ids_binary ) {
+			return [];
+		}
+
+		try {
+			$sorted_ids = Uuid::sort_binary( $slot_ids_binary );
+		} catch ( InvalidArgumentException $exception ) {
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exception chaining.
+			throw new SlotStateException( $exception->getMessage(), 0, $exception );
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$placeholders = implode( ', ', array_fill( 0, count( $sorted_ids ), '?' ) );
+		$table        = $this->config->table_name( 'mc_slot_holds' );
+
+		$rows = $this->connection->get_rows(
+			"SELECT `slot_id`, `expires_at` FROM `{$table}` WHERE `slot_id` IN ({$placeholders}) ORDER BY `slot_id` ASC",
+			$sorted_ids
+		);
+
+		$expiries = [];
+		foreach ( $rows as $row ) {
+			if ( isset( $row['slot_id'], $row['expires_at'] ) && is_string( $row['slot_id'] ) && is_string( $row['expires_at'] ) ) {
+				$expiries[ $row['slot_id'] ] = InstantCodec::parse_db_utc( $row['expires_at'] );
+			}
+		}
+
+		return $expiries;
 	}
 }

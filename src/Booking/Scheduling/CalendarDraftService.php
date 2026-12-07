@@ -133,7 +133,8 @@ final class CalendarDraftService {
 	 * @throws DoctorCalendarException When doctor calendar cannot be loaded.
 	 */
 	public function start_or_resume_draft( string $doctor_uuid, ?string $raw_tab_nonce = null ): CalendarDraftStartResult {
-		$actor_id      = $this->require_authorized_admin_id();
+		$actor_id = $this->require_authorized_admin_id();
+		$this->assert_not_in_maintenance_mode();
 		$doctor_binary = $this->parse_uuid( $doctor_uuid, 'Invalid doctor UUID.' );
 
 		$minted_tab_nonce = null;
@@ -208,6 +209,7 @@ final class CalendarDraftService {
 		$draft_binary   = $this->parse_uuid( $draft_uuid, 'Invalid draft UUID.' );
 		$tab_nonce_hash = CalendarDraftRepository::hash_valid_tab_nonce( $raw_tab_nonce );
 
+		$this->assert_not_in_maintenance_mode();
 		$this->require_matching_timezone_mirror();
 
 		$draft = $this->drafts->find_unexpired_by_id_for_owner_tab( $draft_binary, $actor_id, $tab_nonce_hash );
@@ -252,6 +254,7 @@ final class CalendarDraftService {
 			throw CalendarDraftException::invalid_input( 'Base scheduling revision must be at least 1.' );
 		}
 
+		$this->assert_not_in_maintenance_mode();
 		$this->require_matching_timezone_mirror();
 
 		return $this->transactions->run(
@@ -428,6 +431,18 @@ final class CalendarDraftService {
 		}
 
 		return $user_id;
+	}
+
+	/**
+	 * Ensures scheduling maintenance mode is not active before mutating drafts.
+	 *
+	 * @return void
+	 * @throws CalendarDraftException When maintenance mode is active.
+	 */
+	private function assert_not_in_maintenance_mode(): void {
+		if ( $this->timezone_authority->is_maintenance_mode() ) {
+			throw CalendarDraftException::maintenance_mode();
+		}
 	}
 
 	/**

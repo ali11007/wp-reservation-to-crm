@@ -206,6 +206,7 @@ final class SchedulingSettingsService {
 		?int $expected_revision = null
 	): GlobalSchedulingSaveResult {
 		$this->assert_admin_authorized();
+		$this->assert_not_in_maintenance_mode();
 		$candidate_grid = new GridConfiguration( $duration_minutes, $day_start, $day_end );
 		$actor_id       = $this->resolve_actor_user_id();
 
@@ -458,6 +459,18 @@ final class SchedulingSettingsService {
 			$analysis['unconfigure_count'],
 			count( $analysis['affected_doctor_ids'] )
 		);
+	}
+
+	/**
+	 * Ensures scheduling maintenance mode is not active before saving global settings.
+	 *
+	 * @return void
+	 * @throws SchedulingSettingsException When maintenance mode is active.
+	 */
+	private function assert_not_in_maintenance_mode(): void {
+		if ( $this->timezone_authority->is_maintenance_mode() ) {
+			throw SchedulingSettingsException::maintenance_mode();
+		}
 	}
 
 	/**

@@ -284,6 +284,23 @@ final class DoctorSlotRepository {
 	}
 
 	/**
+	 * Loads all future/unended slots across all doctors without locking (used by timezone migration preview).
+	 *
+	 * @return DoctorSlotRecord[]
+	 */
+	public function find_all_future_slots(): array {
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->table_name();
+		$cols  = self::SELECT_COLUMNS;
+		$rows  = $this->connection->get_rows(
+			"SELECT {$cols} FROM `{$table}` WHERE `ends_at_utc` > UTC_TIMESTAMP(6) ORDER BY `doctor_id` ASC, `starts_at_utc` ASC, `slot_id` ASC"
+		);
+
+		return $this->hydrate_rows( $rows );
+	}
+
+	/**
 	 * Locks all future/unended slots across all doctors in ascending binary slot_id order.
 	 *
 	 * @return DoctorSlotRecord[]

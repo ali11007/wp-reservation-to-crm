@@ -24,6 +24,7 @@ final class DoctorCalendarException extends RuntimeException {
 	public const CODE_CONFLICT      = 'calendar_conflict';
 	public const CODE_INVALID_INPUT = 'invalid_calendar_selection';
 	public const CODE_UNINITIALIZED = 'scheduling_uninitialized';
+	public const CODE_MAINTENANCE   = 'scheduling_maintenance_mode';
 
 	/**
 	 * Machine error code.
@@ -128,6 +129,19 @@ final class DoctorCalendarException extends RuntimeException {
 			'Global scheduling settings must be configured before loading or saving doctor calendars.',
 			409,
 			self::CODE_UNINITIALIZED
+		);
+	}
+
+	/**
+	 * Builds a 503 maintenance-mode failure when timezone migration is in progress.
+	 *
+	 * @return self
+	 */
+	public static function maintenance_mode(): self {
+		return new self(
+			'Scheduling is temporarily in maintenance mode during timezone migration.',
+			503,
+			self::CODE_MAINTENANCE
 		);
 	}
 

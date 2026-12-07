@@ -233,6 +233,15 @@ final class TimezoneAuthority {
 	}
 
 	/**
+	 * Returns whether scheduling maintenance mode is enabled in non-secret options.
+	 *
+	 * @return bool
+	 */
+	public function is_maintenance_mode(): bool {
+		return $this->config->is_maintenance_mode();
+	}
+
+	/**
 	 * Checks whether a timezone string represents a fixed UTC/GMT offset (e.g. +03:30, -05:00, UTC+3, GMT-4).
 	 *
 	 * @param string $timezone_string Candidate timezone string.

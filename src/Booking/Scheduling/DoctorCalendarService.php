@@ -401,6 +401,10 @@ final class DoctorCalendarService {
 			throw DoctorCalendarException::scheduling_uninitialized();
 		}
 
+		if ( $this->timezone_authority->is_maintenance_mode() ) {
+			throw DoctorCalendarException::maintenance_mode();
+		}
+
 		$wp_tz = $this->timezone_authority->require_matching_mirror( $settings->site_timezone() );
 
 		// 2. Lock doctor and target calendar revision second.
