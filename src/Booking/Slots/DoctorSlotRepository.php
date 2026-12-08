@@ -440,6 +440,54 @@ final class DoctorSlotRepository {
 	}
 
 	/**
+	 * Queries needs_review_locked slots for authorized incident diagnostics without customer/CRM data (IMP-026).
+	 *
+	 * @param string|null            $doctor_id_binary Optional 16-byte binary doctor UUID filter.
+	 * @param bool                   $include_past     Whether to include past uncleaned needs_review_locked rows.
+	 * @param DateTimeImmutable|null $captured_utc_now Optional UTC instant override when $include_past is false.
+	 * @return DoctorSlotRecord[]
+	 * @throws SlotStateException When doctor_id_binary is invalid.
+	 */
+	public function find_needs_review_locked_slots(
+		?string $doctor_id_binary = null,
+		bool $include_past = true,
+		?DateTimeImmutable $captured_utc_now = null
+	): array {
+		if ( null !== $doctor_id_binary ) {
+			$this->assert_binary_uuid( $doctor_id_binary, 'doctor_id' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table      = $this->table_name();
+		$cols       = self::SELECT_COLUMNS;
+		$conditions = [ '`state` = ?' ];
+		$params     = [ SlotState::NEEDS_REVIEW_LOCKED ];
+
+		if ( null !== $doctor_id_binary ) {
+			$conditions[] = '`doctor_id` = ?';
+			$params[]     = $doctor_id_binary;
+		}
+
+		if ( ! $include_past ) {
+			if ( null === $captured_utc_now ) {
+				$conditions[] = '`ends_at_utc` > UTC_TIMESTAMP(6)';
+			} else {
+				$conditions[] = '`ends_at_utc` > ?';
+				$params[]     = InstantCodec::format_db_utc( $captured_utc_now );
+			}
+		}
+
+		$where = implode( ' AND ', $conditions );
+		$rows  = $this->connection->get_rows(
+			"SELECT {$cols} FROM `{$table}` WHERE {$where} ORDER BY `starts_at_utc` ASC, `slot_id` ASC",
+			$params
+		);
+
+		return $this->hydrate_rows( $rows );
+	}
+
+	/**
 	 * Locks up to batch_limit expired booking_in_progress rows in ascending slot_id order for recovery.
 	 *
 	 * @param int                    $batch_limit      Bounded batch size (>= 1).

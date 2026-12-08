@@ -31,6 +31,7 @@ use MahanClinic\Booking\Booking\Slots\BookingCleanupAndRecoveryService;
 use MahanClinic\Booking\Booking\Slots\BookingCommitService;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
 use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
+use MahanClinic\Booking\Booking\Slots\NeedsReviewIncidentService;
 use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
 use MahanClinic\Booking\Booking\Slots\SlotHoldService;
 use MahanClinic\Booking\Didar\FieldMap\DidarExtraFieldMappingChecker;
@@ -149,6 +150,13 @@ final class BookingDomainServices {
 	 * @var BookingCleanupAndRecoveryService
 	 */
 	private BookingCleanupAndRecoveryService $cleanup_and_recovery;
+
+	/**
+	 * Restricted administrator needs-review incident finalization and diagnostics service.
+	 *
+	 * @var NeedsReviewIncidentService
+	 */
+	private NeedsReviewIncidentService $needs_review_incidents;
 
 	/**
 	 * Constructor.
@@ -369,6 +377,19 @@ final class BookingDomainServices {
 			$utc_guard,
 			$utc_now_provider
 		);
+
+		$this->needs_review_incidents = new NeedsReviewIncidentService(
+			$connection,
+			$transactions,
+			$slot_repo,
+			$doctor_repo,
+			$settings_repo,
+			$capability_guard,
+			$timezone_authority,
+			$incident_logger,
+			$current_user_id_provider,
+			$utc_now_provider
+		);
 	}
 
 	/**
@@ -495,5 +516,14 @@ final class BookingDomainServices {
 	 */
 	public function cleanup_and_recovery(): BookingCleanupAndRecoveryService {
 		return $this->cleanup_and_recovery;
+	}
+
+	/**
+	 * Returns restricted administrator needs-review incident finalization and diagnostics service.
+	 *
+	 * @return NeedsReviewIncidentService
+	 */
+	public function needs_review_incidents(): NeedsReviewIncidentService {
+		return $this->needs_review_incidents;
 	}
 }

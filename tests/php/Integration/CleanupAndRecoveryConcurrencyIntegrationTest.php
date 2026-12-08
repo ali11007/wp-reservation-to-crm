@@ -27,6 +27,8 @@ use MahanClinic\Booking\Booking\Slots\BookingCommitService;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
 use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
 use MahanClinic\Booking\Booking\Slots\InvalidationPlan;
+use MahanClinic\Booking\Booking\Slots\NeedsReviewFinalizationException;
+use MahanClinic\Booking\Booking\Slots\NeedsReviewIncidentService;
 use MahanClinic\Booking\Booking\Slots\SlotHoldException;
 use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
 use MahanClinic\Booking\Booking\Slots\SlotHoldService;
@@ -271,15 +273,60 @@ final class CleanupAndRecoveryConcurrencyIntegrationTest extends TestCase {
 			$this->assertNotEmpty( $exception->getMessage() );
 		}
 
-		$tx_a = new TransactionRunner( new MysqliDatabaseConnection( $this->conn_a ) );
-		$tx_a->run(
-			static function () use ( $slot_repo_a, $slot_s ): void {
-				$row = $slot_repo_a->lock_slot_by_id( $slot_s );
-				if ( null !== $row ) {
-					$slot_repo_a->finalize_needs_review( $row, SlotState::BOOKED );
-				}
-			}
+		// Exercise NeedsReviewIncidentService (IMP-026) against real InnoDB locks: unauthorized denial, invalid state rejection, diagnostics, and booked finalization.
+		$conn_a_wrapper = new MysqliDatabaseConnection( $this->conn_a );
+		$config_a       = new NonSecretConfig(
+			static fn ( string $name, $default_value ) => $default_value,
+			static fn (): string => 'Asia/Tehran',
+			self::TEST_PREFIX
 		);
+		$unauth_svc     = new NeedsReviewIncidentService(
+			$conn_a_wrapper,
+			new TransactionRunner( $conn_a_wrapper ),
+			$slot_repo_a,
+			new DoctorRepository( $conn_a_wrapper, $config_a ),
+			new SchedulingSettingsRepository( $conn_a_wrapper, $config_a ),
+			new CapabilityGuard( static fn (): bool => false, static fn (): bool => true ),
+			new TimezoneAuthority( $config_a ),
+			$logger
+		);
+		try {
+			$unauth_svc->finalize_slot( $slot_uuid, SlotState::BOOKED );
+			$this->fail( 'Expected unauthorized NeedsReviewIncidentService call to throw 403.' );
+		} catch ( NeedsReviewFinalizationException $exception ) {
+			$this->assertSame( NeedsReviewFinalizationException::CODE_FORBIDDEN, $exception->error_code() );
+		}
+
+		$admin_svc = new NeedsReviewIncidentService(
+			$conn_a_wrapper,
+			new TransactionRunner( $conn_a_wrapper ),
+			$slot_repo_a,
+			new DoctorRepository( $conn_a_wrapper, $config_a ),
+			new SchedulingSettingsRepository( $conn_a_wrapper, $config_a ),
+			new CapabilityGuard(
+				static fn ( string $cap ): bool => CapabilityGuard::ADMIN_CAPABILITY === $cap,
+				static fn (): bool => true
+			),
+			new TimezoneAuthority( $config_a ),
+			$logger,
+			static fn (): int => 99
+		);
+
+		$diag = $admin_svc->get_diagnostics( $doc_uuid );
+		$this->assertSame( 1, $diag->total_locked_count() );
+		$this->assertSame( 1, $diag->future_locked_count() );
+
+		try {
+			$admin_svc->finalize_slot( $slot_uuid, SlotState::AVAILABLE );
+			$this->fail( 'Expected NeedsReviewIncidentService to reject available.' );
+		} catch ( NeedsReviewFinalizationException $exception ) {
+			$this->assertSame( NeedsReviewFinalizationException::CODE_INVALID_TARGET_STATE, $exception->error_code() );
+		}
+
+		$final_result = $admin_svc->finalize_slot( $slot_uuid, SlotState::BOOKED, $doc_uuid );
+		$this->assertSame( SlotState::BOOKED, $final_result->final_state() );
+		$this->assertSame( 2, $final_result->doctor_revision() );
+
 		$finalized = $slot_repo_a->find_by_id( $slot_s );
 		$this->assertNotNull( $finalized );
 		$this->assertSame( SlotState::BOOKED, $finalized->state() );
