@@ -9,10 +9,12 @@ declare( strict_types=1 );
 
 namespace MahanClinic\Booking\Booking\Scheduling;
 
+use DateTimeImmutable;
 use MahanClinic\Booking\Support\Crypto;
 use MahanClinic\Booking\Support\Database\QueryableDatabaseConnectionInterface;
 use MahanClinic\Booking\Support\Database\UtcSessionGuard;
 use MahanClinic\Booking\Support\NonSecretConfig;
+use MahanClinic\Booking\Support\Time\InstantCodec;
 use MahanClinic\Booking\Support\Uuid;
 
 /**
@@ -355,13 +357,14 @@ final class CalendarDraftRepository {
 	}
 
 	/**
-	 * Deletes up to batch_limit expired drafts strictly where expires_at <= UTC_TIMESTAMP(6) (TEST D5 / IMP-025).
+	 * Deletes up to batch_limit expired drafts strictly where expires_at <= UTC now (TEST D5 / IMP-025).
 	 *
-	 * @param int $batch_limit Bounded cleanup batch size (>= 1).
+	 * @param int                    $batch_limit      Bounded cleanup batch size (>= 1).
+	 * @param DateTimeImmutable|null $captured_utc_now Optional UTC instant override (defaults to SQL UTC_TIMESTAMP(6)).
 	 * @return int Number of deleted expired draft rows.
 	 * @throws CalendarDraftException When batch_limit < 1.
 	 */
-	public function delete_expired_batch( int $batch_limit = 100 ): int {
+	public function delete_expired_batch( int $batch_limit = 100, ?DateTimeImmutable $captured_utc_now = null ): int {
 		if ( $batch_limit < 1 ) {
 			throw CalendarDraftException::invalid_input( 'Draft cleanup batch limit must be at least 1.' );
 		}
@@ -370,9 +373,16 @@ final class CalendarDraftRepository {
 
 		$table = $this->table_name();
 
+		if ( null === $captured_utc_now ) {
+			return $this->connection->execute(
+				"DELETE FROM `{$table}` WHERE `expires_at` <= UTC_TIMESTAMP(6) ORDER BY `expires_at` ASC LIMIT ?",
+				[ $batch_limit ]
+			);
+		}
+
 		return $this->connection->execute(
-			"DELETE FROM `{$table}` WHERE `expires_at` <= UTC_TIMESTAMP(6) ORDER BY `expires_at` ASC LIMIT ?",
-			[ $batch_limit ]
+			"DELETE FROM `{$table}` WHERE `expires_at` <= ? ORDER BY `expires_at` ASC LIMIT ?",
+			[ InstantCodec::format_db_utc( $captured_utc_now ), $batch_limit ]
 		);
 	}
 

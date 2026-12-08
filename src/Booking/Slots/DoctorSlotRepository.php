@@ -442,11 +442,12 @@ final class DoctorSlotRepository {
 	/**
 	 * Locks up to batch_limit expired booking_in_progress rows in ascending slot_id order for recovery.
 	 *
-	 * @param int $batch_limit Bounded batch size (>= 1).
+	 * @param int                    $batch_limit      Bounded batch size (>= 1).
+	 * @param DateTimeImmutable|null $captured_utc_now Optional UTC instant override (defaults to SQL UTC_TIMESTAMP(6)).
 	 * @return DoctorSlotRecord[]
 	 * @throws SlotStateException When batch_limit < 1.
 	 */
-	public function lock_expired_commit_leases( int $batch_limit = 100 ): array {
+	public function lock_expired_commit_leases( int $batch_limit = 100, ?DateTimeImmutable $captured_utc_now = null ): array {
 		if ( $batch_limit < 1 ) {
 			throw new SlotStateException( 'Batch limit must be at least 1.' );
 		}
@@ -455,10 +456,18 @@ final class DoctorSlotRepository {
 
 		$table = $this->table_name();
 		$cols  = self::SELECT_COLUMNS;
-		$rows  = $this->connection->get_rows(
-			"SELECT {$cols} FROM `{$table}` WHERE `state` = ? AND `commit_expires_at` <= UTC_TIMESTAMP(6) ORDER BY `slot_id` ASC LIMIT ? FOR UPDATE",
-			[ SlotState::BOOKING_IN_PROGRESS, $batch_limit ]
-		);
+
+		if ( null === $captured_utc_now ) {
+			$rows = $this->connection->get_rows(
+				"SELECT {$cols} FROM `{$table}` WHERE `state` = ? AND `commit_expires_at` <= UTC_TIMESTAMP(6) ORDER BY `slot_id` ASC LIMIT ? FOR UPDATE",
+				[ SlotState::BOOKING_IN_PROGRESS, $batch_limit ]
+			);
+		} else {
+			$rows = $this->connection->get_rows(
+				"SELECT {$cols} FROM `{$table}` WHERE `state` = ? AND `commit_expires_at` <= ? ORDER BY `slot_id` ASC LIMIT ? FOR UPDATE",
+				[ SlotState::BOOKING_IN_PROGRESS, InstantCodec::format_db_utc( $captured_utc_now ), $batch_limit ]
+			);
+		}
 
 		return $this->hydrate_rows( $rows );
 	}
@@ -716,10 +725,11 @@ final class DoctorSlotRepository {
 	/**
 	 * Transitions an expired booking_in_progress slot to needs_review_locked (never available).
 	 *
-	 * @param DoctorSlotRecord $locked_slot Locked slot record.
+	 * @param DoctorSlotRecord       $locked_slot      Locked slot record.
+	 * @param DateTimeImmutable|null $captured_utc_now Optional UTC instant override (defaults to SQL UTC_TIMESTAMP(6)).
 	 * @return bool
 	 */
-	public function recover_expired_commit_to_needs_review( DoctorSlotRecord $locked_slot ): bool {
+	public function recover_expired_commit_to_needs_review( DoctorSlotRecord $locked_slot, ?DateTimeImmutable $captured_utc_now = null ): bool {
 		SlotState::assert_transition_allowed(
 			$locked_slot->state(),
 			SlotState::NEEDS_REVIEW_LOCKED,
@@ -727,15 +737,30 @@ final class DoctorSlotRepository {
 		);
 		$this->utc_guard->verify_utc_session( $this->connection );
 
-		$table    = $this->table_name();
-		$affected = $this->connection->execute(
-			"UPDATE `{$table}` SET `state` = ?, `commit_token_hash` = NULL, `commit_started_at` = NULL, `commit_expires_at` = NULL, `updated_at` = UTC_TIMESTAMP(6) WHERE `slot_id` = ? AND `state` = ? AND `commit_expires_at` <= UTC_TIMESTAMP(6)",
-			[
-				SlotState::NEEDS_REVIEW_LOCKED,
-				$locked_slot->slot_id_binary(),
-				SlotState::BOOKING_IN_PROGRESS,
-			]
-		);
+		$table = $this->table_name();
+
+		if ( null === $captured_utc_now ) {
+			$affected = $this->connection->execute(
+				"UPDATE `{$table}` SET `state` = ?, `commit_token_hash` = NULL, `commit_started_at` = NULL, `commit_expires_at` = NULL, `updated_at` = UTC_TIMESTAMP(6) WHERE `slot_id` = ? AND `state` = ? AND `commit_expires_at` <= UTC_TIMESTAMP(6)",
+				[
+					SlotState::NEEDS_REVIEW_LOCKED,
+					$locked_slot->slot_id_binary(),
+					SlotState::BOOKING_IN_PROGRESS,
+				]
+			);
+		} else {
+			$now_str  = InstantCodec::format_db_utc( $captured_utc_now );
+			$affected = $this->connection->execute(
+				"UPDATE `{$table}` SET `state` = ?, `commit_token_hash` = NULL, `commit_started_at` = NULL, `commit_expires_at` = NULL, `updated_at` = ? WHERE `slot_id` = ? AND `state` = ? AND `commit_expires_at` <= ?",
+				[
+					SlotState::NEEDS_REVIEW_LOCKED,
+					$now_str,
+					$locked_slot->slot_id_binary(),
+					SlotState::BOOKING_IN_PROGRESS,
+					$now_str,
+				]
+			);
+		}
 
 		return 1 === $affected;
 	}
@@ -820,6 +845,79 @@ final class DoctorSlotRepository {
 			"DELETE FROM `{$table}` WHERE `ends_at_utc` <= UTC_TIMESTAMP(6) ORDER BY `ends_at_utc` ASC LIMIT ?",
 			[ $batch_limit ]
 		);
+	}
+
+	/**
+	 * Selects up to batch_limit binary slot_ids of past slots strictly where ends_at_utc <= UTC now using the past index (IMP-025).
+	 *
+	 * Never infers pastness from local_date (TZ §5 / TZ-26).
+	 *
+	 * @param int                    $batch_limit      Bounded batch size (>= 1).
+	 * @param DateTimeImmutable|null $captured_utc_now Optional UTC instant override (defaults to SQL UTC_TIMESTAMP(6)).
+	 * @return string[] List of 16-byte binary slot_id values.
+	 * @throws SlotStateException When batch_limit < 1.
+	 */
+	public function find_past_slot_ids( int $batch_limit = 100, ?DateTimeImmutable $captured_utc_now = null ): array {
+		if ( $batch_limit < 1 ) {
+			throw new SlotStateException( 'Cleanup batch limit must be at least 1.' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->table_name();
+
+		if ( null === $captured_utc_now ) {
+			$rows = $this->connection->get_rows(
+				"SELECT `slot_id` FROM `{$table}` WHERE `ends_at_utc` <= UTC_TIMESTAMP(6) ORDER BY `ends_at_utc` ASC, `slot_id` ASC LIMIT ?",
+				[ $batch_limit ]
+			);
+		} else {
+			$rows = $this->connection->get_rows(
+				"SELECT `slot_id` FROM `{$table}` WHERE `ends_at_utc` <= ? ORDER BY `ends_at_utc` ASC, `slot_id` ASC LIMIT ?",
+				[ InstantCodec::format_db_utc( $captured_utc_now ), $batch_limit ]
+			);
+		}
+
+		$slot_ids = [];
+		foreach ( $rows as $row ) {
+			if ( isset( $row['slot_id'] ) && is_string( $row['slot_id'] ) && Uuid::is_valid_binary( $row['slot_id'] ) ) {
+				$slot_ids[] = $row['slot_id'];
+			}
+		}
+
+		return $slot_ids;
+	}
+
+	/**
+	 * Deletes one locked past slot strictly after ends_at_utc and never while booking_in_progress (IMP-025 / TZ §5).
+	 *
+	 * @param DoctorSlotRecord       $locked_slot      Locked slot record.
+	 * @param DateTimeImmutable|null $captured_utc_now Optional UTC instant override (defaults to SQL UTC_TIMESTAMP(6)).
+	 * @return bool True when exactly one past slot row was deleted.
+	 * @throws SlotStateException When attempting to delete an in-progress commit lease.
+	 */
+	public function delete_past_slot_under_lock( DoctorSlotRecord $locked_slot, ?DateTimeImmutable $captured_utc_now = null ): bool {
+		if ( SlotState::BOOKING_IN_PROGRESS === $locked_slot->state() ) {
+			throw new SlotStateException( 'In-progress booking commit slots must be finalized or recovered before past-slot cleanup.' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->table_name();
+
+		if ( null === $captured_utc_now ) {
+			$affected = $this->connection->execute(
+				"DELETE FROM `{$table}` WHERE `slot_id` = ? AND `ends_at_utc` <= UTC_TIMESTAMP(6) AND `state` <> ?",
+				[ $locked_slot->slot_id_binary(), SlotState::BOOKING_IN_PROGRESS ]
+			);
+		} else {
+			$affected = $this->connection->execute(
+				"DELETE FROM `{$table}` WHERE `slot_id` = ? AND `ends_at_utc` <= ? AND `state` <> ?",
+				[ $locked_slot->slot_id_binary(), InstantCodec::format_db_utc( $captured_utc_now ), SlotState::BOOKING_IN_PROGRESS ]
+			);
+		}
+
+		return 1 === $affected;
 	}
 
 	/**

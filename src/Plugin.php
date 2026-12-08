@@ -9,14 +9,30 @@ declare( strict_types=1 );
 
 namespace MahanClinic\Booking;
 
+use MahanClinic\Booking\Booking\Catalog\BookedTombstoneRepository;
+use MahanClinic\Booking\Booking\Scheduling\CalendarDraftRepository;
+use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
+use MahanClinic\Booking\Booking\Slots\BookingCleanupAndRecoveryService;
+use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
+use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
+use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
 use MahanClinic\Booking\Http\CapabilityGuard;
 use MahanClinic\Booking\Http\RouteRegistry;
+use MahanClinic\Booking\Logging\IncidentLogger;
+use MahanClinic\Booking\Logging\WpOptionIncidentStore;
 use MahanClinic\Booking\Support\AssetRegistry;
+use MahanClinic\Booking\Support\Database\Schema\SchemaIntrospector;
+use MahanClinic\Booking\Support\Database\TransactionRunner;
+use MahanClinic\Booking\Support\Database\UtcSessionGuard;
+use MahanClinic\Booking\Support\Database\WpdbDatabaseConnection;
 use MahanClinic\Booking\Support\HookRegistry;
 use MahanClinic\Booking\Support\Lifecycle\InstallCheckInterface;
 use MahanClinic\Booking\Support\Lifecycle\InstallationException;
 use MahanClinic\Booking\Support\Lifecycle\LifecycleManager;
 use MahanClinic\Booking\Support\Lifecycle\VersionedInstallChecker;
+use MahanClinic\Booking\Support\NonSecretConfig;
+use MahanClinic\Booking\Support\Time\TimezoneAuthority;
+use Throwable;
 
 /**
  * Safe plugin bootstrap and lifecycle shell with zero side effects on ordinary requests.
@@ -103,14 +119,16 @@ final class Plugin {
 	/**
 	 * Constructor.
 	 *
-	 * @param string                     $plugin_file     Absolute path to main plugin entry file.
-	 * @param string|null                $plugin_url      Optional plugin URL override.
-	 * @param InstallCheckInterface|null $install_checker Optional versioned install check override.
+	 * @param string                     $plugin_file          Absolute path to main plugin entry file.
+	 * @param string|null                $plugin_url           Optional plugin URL override.
+	 * @param InstallCheckInterface|null $install_checker      Optional versioned install check override.
+	 * @param callable|null              $reactivation_handler Optional reactivation recovery callback override.
 	 */
 	public function __construct(
 		string $plugin_file,
 		?string $plugin_url = null,
-		?InstallCheckInterface $install_checker = null
+		?InstallCheckInterface $install_checker = null,
+		?callable $reactivation_handler = null
 	) {
 		$this->plugin_file = $plugin_file;
 		$this->plugin_dir  = rtrim( str_replace( '\\', '/', dirname( $plugin_file ) ), '/' );
@@ -120,7 +138,10 @@ final class Plugin {
 
 		$this->hooks            = new HookRegistry();
 		$checker                = $install_checker ?? new VersionedInstallChecker();
-		$this->lifecycle        = new LifecycleManager( $checker, $this->hooks );
+		$recovery_callback      = $reactivation_handler ?? function (): void {
+			$this->run_default_reactivation_recovery();
+		};
+		$this->lifecycle        = new LifecycleManager( $checker, $this->hooks, $recovery_callback );
 		$this->capability_guard = new CapabilityGuard();
 
 		$active_check = function (): bool {
@@ -250,6 +271,72 @@ final class Plugin {
 	 */
 	public function assets(): AssetRegistry {
 		return $this->assets;
+	}
+
+	/**
+	 * Executes bounded commit-lease recovery and expiry cleanup on activation/reactivation before publishing routes/availability.
+	 *
+	 * Skips safely when $wpdb is unavailable or custom scheduling tables have not yet been installed.
+	 *
+	 * @return void
+	 * @throws InstallationException When recovery fails against an installed schema.
+	 */
+	public function run_default_reactivation_recovery(): void {
+		if ( ! isset( $GLOBALS['wpdb'] ) || ! is_object( $GLOBALS['wpdb'] ) ) {
+			return;
+		}
+
+		try {
+			$conn         = new WpdbDatabaseConnection( $GLOBALS['wpdb'] );
+			$config       = new NonSecretConfig();
+			$introspector = new SchemaIntrospector( $conn );
+			$existing     = $introspector->list_plugin_tables_metadata( $config );
+
+			$required_tables = [
+				'mc_doctor_slots',
+				'mc_slot_holds',
+				'mc_hold_contexts',
+				'mc_calendar_drafts',
+				'mc_booked_tombstones',
+				'mc_scheduling_settings',
+			];
+
+			foreach ( $required_tables as $suffix ) {
+				if ( ! isset( $existing[ $suffix ] ) ) {
+					return;
+				}
+			}
+
+			$utc_guard    = new UtcSessionGuard();
+			$transactions = new TransactionRunner( $conn, $utc_guard );
+			$logger       = function_exists( 'get_option' ) && function_exists( 'update_option' )
+				? new IncidentLogger( new WpOptionIncidentStore() )
+				: null;
+
+			$service = new BookingCleanupAndRecoveryService(
+				$conn,
+				$transactions,
+				new DoctorSlotRepository( $conn, $config, $utc_guard ),
+				new SlotHoldRepository( $conn, $config, $utc_guard ),
+				new HoldContextRepository( $conn, $config, $utc_guard ),
+				new CalendarDraftRepository( $conn, $config, $utc_guard ),
+				new BookedTombstoneRepository( $conn, $config, $utc_guard ),
+				new SchedulingSettingsRepository( $conn, $config, $utc_guard ),
+				new TimezoneAuthority( $config ),
+				$logger,
+				$utc_guard
+			);
+
+			$service->run_reactivation_recovery();
+		} catch ( Throwable $exception ) {
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Static safe message; escaped at WP boundary.
+			throw new InstallationException(
+				'Mahan Clinic Booking could not complete reactivation commit recovery safely.',
+				0,
+				$exception
+			);
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
 	}
 
 	/**

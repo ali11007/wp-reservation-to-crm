@@ -27,6 +27,7 @@ use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsService;
 use MahanClinic\Booking\Booking\Scheduling\TimezoneMigrationService;
 use MahanClinic\Booking\Booking\Slots\AdministrativeSlotInvalidator;
+use MahanClinic\Booking\Booking\Slots\BookingCleanupAndRecoveryService;
 use MahanClinic\Booking\Booking\Slots\BookingCommitService;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
 use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
@@ -39,6 +40,7 @@ use MahanClinic\Booking\Didar\Settings\DidarSecretCipher;
 use MahanClinic\Booking\Didar\Settings\DidarSettingsRepository;
 use MahanClinic\Booking\Didar\Settings\DidarSettingsService;
 use MahanClinic\Booking\Http\CapabilityGuard;
+use MahanClinic\Booking\Logging\IncidentLogger;
 use MahanClinic\Booking\Support\Database\QueryableDatabaseConnectionInterface;
 use MahanClinic\Booking\Support\Database\TransactionRunner;
 use MahanClinic\Booking\Support\Database\UtcSessionGuard;
@@ -142,6 +144,13 @@ final class BookingDomainServices {
 	private BookingCommitService $booking_commits;
 
 	/**
+	 * Bounded cleanup and commit-lease recovery service.
+	 *
+	 * @var BookingCleanupAndRecoveryService
+	 */
+	private BookingCleanupAndRecoveryService $cleanup_and_recovery;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param QueryableDatabaseConnectionInterface $connection               Active queryable connection.
@@ -151,6 +160,7 @@ final class BookingDomainServices {
 	 * @param SchedulingMaintenanceStore|null      $maintenance_store        Optional maintenance mode store override.
 	 * @param callable|null                        $current_user_id_provider Optional acting WP user ID provider.
 	 * @param callable|null                        $utc_now_provider         Optional deterministic UTC now provider.
+	 * @param IncidentLogger|null                  $incident_logger          Optional redacted incident logger.
 	 */
 	public function __construct(
 		QueryableDatabaseConnectionInterface $connection,
@@ -159,7 +169,8 @@ final class BookingDomainServices {
 		?DidarSecretCipher $secret_cipher = null,
 		?SchedulingMaintenanceStore $maintenance_store = null,
 		?callable $current_user_id_provider = null,
-		?callable $utc_now_provider = null
+		?callable $utc_now_provider = null,
+		?IncidentLogger $incident_logger = null
 	) {
 		$resolved_config      = $config ?? new NonSecretConfig();
 		$utc_guard            = new UtcSessionGuard();
@@ -343,6 +354,21 @@ final class BookingDomainServices {
 			$resolved_maintenance,
 			$utc_now_provider
 		);
+
+		$this->cleanup_and_recovery = new BookingCleanupAndRecoveryService(
+			$connection,
+			$transactions,
+			$slot_repo,
+			$hold_repo,
+			$context_repo,
+			$draft_repo,
+			$tombstone_repo,
+			$settings_repo,
+			$timezone_authority,
+			$incident_logger,
+			$utc_guard,
+			$utc_now_provider
+		);
 	}
 
 	/**
@@ -460,5 +486,14 @@ final class BookingDomainServices {
 	 */
 	public function booking_commits(): BookingCommitService {
 		return $this->booking_commits;
+	}
+
+	/**
+	 * Returns bounded cleanup and commit-lease recovery service.
+	 *
+	 * @return BookingCleanupAndRecoveryService
+	 */
+	public function cleanup_and_recovery(): BookingCleanupAndRecoveryService {
+		return $this->cleanup_and_recovery;
 	}
 }

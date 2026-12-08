@@ -178,6 +178,119 @@ final class HoldContextRepository {
 	}
 
 	/**
+	 * Selects up to batch_limit candidate orphan context hashes where NOT EXISTS a matching mc_slot_holds row (IMP-025).
+	 *
+	 * @param int $batch_limit Bounded batch size (>= 1).
+	 * @return string[] List of 32-byte binary context_hash values.
+	 * @throws SlotStateException When batch_limit < 1.
+	 */
+	public function find_orphan_context_hashes( int $batch_limit = 100 ): array {
+		if ( $batch_limit < 1 ) {
+			throw new SlotStateException( 'Orphan context cleanup batch limit must be at least 1.' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$contexts_table = $this->config->table_name( 'mc_hold_contexts' );
+		$holds_table    = $this->config->table_name( 'mc_slot_holds' );
+
+		$rows = $this->connection->get_rows(
+			"SELECT c.`context_hash` FROM `{$contexts_table}` c WHERE NOT EXISTS (SELECT 1 FROM `{$holds_table}` h WHERE h.`context_hash` = c.`context_hash`) ORDER BY c.`updated_at` ASC, c.`context_hash` ASC LIMIT ?",
+			[ $batch_limit ]
+		);
+
+		$hashes = [];
+		foreach ( $rows as $row ) {
+			if ( isset( $row['context_hash'] ) && is_string( $row['context_hash'] ) && Crypto::DIGEST_BINARY_LENGTH === strlen( $row['context_hash'] ) ) {
+				$hashes[] = $row['context_hash'];
+			}
+		}
+
+		return $hashes;
+	}
+
+	/**
+	 * Deduplicates, sorts ascending by binary context_hash, and locks mc_hold_contexts rows FOR UPDATE (IMP-025).
+	 *
+	 * @param string[] $context_hashes 32-byte binary context hashes.
+	 * @return array<string, HoldContextRecord> Locked contexts keyed by 32-byte binary context_hash.
+	 * @throws SlotStateException When any context_hash is invalid.
+	 */
+	public function lock_contexts_by_hashes( array $context_hashes ): array {
+		if ( [] === $context_hashes ) {
+			return [];
+		}
+
+		$sorted = $this->normalize_and_sort_context_hashes( $context_hashes );
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$placeholders = implode( ', ', array_fill( 0, count( $sorted ), '?' ) );
+		$table        = $this->config->table_name( 'mc_hold_contexts' );
+		$cols         = self::SELECT_COLUMNS;
+
+		$rows = $this->connection->get_rows(
+			"SELECT {$cols} FROM `{$table}` WHERE `context_hash` IN ({$placeholders}) ORDER BY `context_hash` ASC FOR UPDATE",
+			$sorted
+		);
+
+		$locked = [];
+		foreach ( $rows as $row ) {
+			$record                            = HoldContextRecord::from_row( $row );
+			$locked[ $record->context_hash() ] = $record;
+		}
+
+		return $locked;
+	}
+
+	/**
+	 * Deletes orphan hold contexts only when NOT EXISTS a matching row in mc_slot_holds (IMP-025).
+	 *
+	 * @param string[] $context_hashes 32-byte binary context hashes.
+	 * @return int Number of deleted context rows.
+	 * @throws SlotStateException When any context_hash is invalid.
+	 */
+	public function delete_orphan_contexts_by_hashes( array $context_hashes ): int {
+		if ( [] === $context_hashes ) {
+			return 0;
+		}
+
+		$sorted = $this->normalize_and_sort_context_hashes( $context_hashes );
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$placeholders   = implode( ', ', array_fill( 0, count( $sorted ), '?' ) );
+		$contexts_table = $this->config->table_name( 'mc_hold_contexts' );
+		$holds_table    = $this->config->table_name( 'mc_slot_holds' );
+
+		return $this->connection->execute(
+			"DELETE FROM `{$contexts_table}` WHERE `context_hash` IN ({$placeholders}) AND NOT EXISTS (SELECT 1 FROM `{$holds_table}` WHERE `{$holds_table}`.`context_hash` = `{$contexts_table}`.`context_hash`)",
+			$sorted
+		);
+	}
+
+	/**
+	 * Validates, deduplicates, and sorts binary context_hash values ascending.
+	 *
+	 * @param string[] $context_hashes Raw binary context hashes.
+	 * @return string[]
+	 * @throws SlotStateException When any hash is not 32 binary bytes.
+	 */
+	private function normalize_and_sort_context_hashes( array $context_hashes ): array {
+		$unique = [];
+		foreach ( $context_hashes as $context_hash ) {
+			if ( ! is_string( $context_hash ) ) {
+				throw new SlotStateException( 'Hold context_hash must be a 32-byte binary hash.' );
+			}
+			$this->assert_context_hash( $context_hash );
+			$unique[ $context_hash ] = true;
+		}
+
+		$sorted = array_keys( $unique );
+		sort( $sorted, SORT_STRING );
+
+		return $sorted;
+	}
+
+	/**
 	 * Validates 32-byte binary context_hash length.
 	 *
 	 * @param string $context_hash 32-byte binary context digest.

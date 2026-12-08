@@ -424,4 +424,90 @@ final class SlotHoldRepository {
 			]
 		);
 	}
+
+	/**
+	 * Selects up to batch_limit binary slot_ids of expired holds using the expiry index (IMP-025).
+	 *
+	 * @param int                    $batch_limit      Bounded batch size (>= 1).
+	 * @param DateTimeImmutable|null $captured_utc_now Optional UTC instant override (defaults to SQL UTC_TIMESTAMP(6)).
+	 * @return string[] List of 16-byte binary slot_id values.
+	 * @throws SlotStateException When batch_limit < 1.
+	 */
+	public function find_expired_hold_slot_ids( int $batch_limit = 100, ?DateTimeImmutable $captured_utc_now = null ): array {
+		if ( $batch_limit < 1 ) {
+			throw new SlotStateException( 'Hold cleanup batch limit must be at least 1.' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->config->table_name( 'mc_slot_holds' );
+
+		if ( null === $captured_utc_now ) {
+			$rows = $this->connection->get_rows(
+				"SELECT `slot_id` FROM `{$table}` WHERE `expires_at` <= UTC_TIMESTAMP(6) ORDER BY `expires_at` ASC, `slot_id` ASC LIMIT ?",
+				[ $batch_limit ]
+			);
+		} else {
+			$rows = $this->connection->get_rows(
+				"SELECT `slot_id` FROM `{$table}` WHERE `expires_at` <= ? ORDER BY `expires_at` ASC, `slot_id` ASC LIMIT ?",
+				[ InstantCodec::format_db_utc( $captured_utc_now ), $batch_limit ]
+			);
+		}
+
+		$slot_ids = [];
+		foreach ( $rows as $row ) {
+			if ( isset( $row['slot_id'] ) && is_string( $row['slot_id'] ) && Uuid::is_valid_binary( $row['slot_id'] ) ) {
+				$slot_ids[] = $row['slot_id'];
+			}
+		}
+
+		return $slot_ids;
+	}
+
+	/**
+	 * Returns context_hash lookup set for candidate contexts that currently have a hold row (IMP-025).
+	 *
+	 * Preserves HoldContext -> SlotHold lock ordering when $for_update is true.
+	 *
+	 * @param string[] $context_hashes 32-byte binary context hashes.
+	 * @param bool     $for_update     Whether to acquire FOR UPDATE row locks on matching hold rows.
+	 * @return array<string, bool> Map keyed by 32-byte binary context_hash => true.
+	 * @throws SlotStateException When any context_hash is invalid.
+	 */
+	public function find_context_hashes_with_holds( array $context_hashes, bool $for_update = false ): array {
+		if ( [] === $context_hashes ) {
+			return [];
+		}
+
+		$unique = [];
+		foreach ( $context_hashes as $context_hash ) {
+			if ( ! is_string( $context_hash ) || Crypto::DIGEST_BINARY_LENGTH !== strlen( $context_hash ) ) {
+				throw new SlotStateException( 'Hold context_hash must be a 32-byte binary hash.' );
+			}
+			$unique[ $context_hash ] = true;
+		}
+
+		$sorted = array_keys( $unique );
+		sort( $sorted, SORT_STRING );
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$placeholders = implode( ', ', array_fill( 0, count( $sorted ), '?' ) );
+		$table        = $this->config->table_name( 'mc_slot_holds' );
+		$lock_clause  = $for_update ? ' FOR UPDATE' : '';
+
+		$rows = $this->connection->get_rows(
+			"SELECT `context_hash` FROM `{$table}` WHERE `context_hash` IN ({$placeholders}) ORDER BY `context_hash` ASC{$lock_clause}",
+			$sorted
+		);
+
+		$held = [];
+		foreach ( $rows as $row ) {
+			if ( isset( $row['context_hash'] ) && is_string( $row['context_hash'] ) ) {
+				$held[ $row['context_hash'] ] = true;
+			}
+		}
+
+		return $held;
+	}
 }

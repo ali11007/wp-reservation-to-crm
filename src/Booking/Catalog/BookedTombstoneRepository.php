@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace MahanClinic\Booking\Booking\Catalog;
 
+use DateTimeImmutable;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRecord;
 use MahanClinic\Booking\Booking\Slots\SlotState;
 use MahanClinic\Booking\Support\Database\QueryableDatabaseConnectionInterface;
@@ -204,15 +205,16 @@ final class BookedTombstoneRepository {
 	}
 
 	/**
-	 * Deletes up to batch_limit expired tombstones strictly where ends_at_utc <= UTC_TIMESTAMP(6).
+	 * Deletes up to batch_limit expired tombstones strictly where ends_at_utc <= UTC now.
 	 *
-	 * Never deletes future tombstones where ends_at_utc > UTC_TIMESTAMP(6) or infers pastness from local_date.
+	 * Never deletes future tombstones where ends_at_utc > UTC now or infers pastness from local_date.
 	 *
-	 * @param int $batch_limit Bounded cleanup batch size (>= 1).
+	 * @param int                    $batch_limit      Bounded cleanup batch size (>= 1).
+	 * @param DateTimeImmutable|null $captured_utc_now Optional UTC instant override (defaults to SQL UTC_TIMESTAMP(6)).
 	 * @return int Number of deleted tombstone rows.
 	 * @throws CatalogValidationException When batch_limit < 1.
 	 */
-	public function delete_past_tombstones_batch( int $batch_limit = 100 ): int {
+	public function delete_past_tombstones_batch( int $batch_limit = 100, ?DateTimeImmutable $captured_utc_now = null ): int {
 		if ( $batch_limit < 1 ) {
 			throw new CatalogValidationException( 'Tombstone cleanup batch limit must be at least 1.' );
 		}
@@ -221,9 +223,16 @@ final class BookedTombstoneRepository {
 
 		$table = $this->table_name();
 
+		if ( null === $captured_utc_now ) {
+			return $this->connection->execute(
+				"DELETE FROM `{$table}` WHERE `ends_at_utc` <= UTC_TIMESTAMP(6) ORDER BY `ends_at_utc` ASC LIMIT ?",
+				[ $batch_limit ]
+			);
+		}
+
 		return $this->connection->execute(
-			"DELETE FROM `{$table}` WHERE `ends_at_utc` <= UTC_TIMESTAMP(6) ORDER BY `ends_at_utc` ASC LIMIT ?",
-			[ $batch_limit ]
+			"DELETE FROM `{$table}` WHERE `ends_at_utc` <= ? ORDER BY `ends_at_utc` ASC LIMIT ?",
+			[ InstantCodec::format_db_utc( $captured_utc_now ), $batch_limit ]
 		);
 	}
 }

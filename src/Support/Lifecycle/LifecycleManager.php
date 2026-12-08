@@ -31,6 +31,13 @@ final class LifecycleManager {
 	private HookRegistry $hooks;
 
 	/**
+	 * Optional recovery/expiry handler executed on activation/reactivation before availability publication.
+	 *
+	 * @var callable|null
+	 */
+	private $reactivation_handler;
+
+	/**
 	 * Whether plugin routes and runtime hooks are currently active.
 	 *
 	 * @var bool
@@ -40,22 +47,33 @@ final class LifecycleManager {
 	/**
 	 * Constructor.
 	 *
-	 * @param InstallCheckInterface $install_checker Versioned install check runner.
-	 * @param HookRegistry          $hooks           Plugin hook registry.
+	 * @param InstallCheckInterface $install_checker      Versioned install check runner.
+	 * @param HookRegistry          $hooks                Plugin hook registry.
+	 * @param callable|null         $reactivation_handler Optional recovery callback executed before publishing availability.
 	 */
-	public function __construct( InstallCheckInterface $install_checker, HookRegistry $hooks ) {
-		$this->install_checker = $install_checker;
-		$this->hooks           = $hooks;
+	public function __construct(
+		InstallCheckInterface $install_checker,
+		HookRegistry $hooks,
+		?callable $reactivation_handler = null
+	) {
+		$this->install_checker      = $install_checker;
+		$this->hooks                = $hooks;
+		$this->reactivation_handler = $reactivation_handler;
 	}
 
 	/**
-	 * Executes plugin activation by delegating strictly to versioned install checks.
+	 * Executes plugin activation by running install checks and reactivation recovery strictly before publishing availability.
 	 *
 	 * @return void
-	 * @throws InstallationException When versioned install checks fail.
+	 * @throws InstallationException When versioned install checks or reactivation recovery fail.
 	 */
 	public function activate(): void {
+		$this->active = false;
 		$this->install_checker->check();
+
+		if ( null !== $this->reactivation_handler ) {
+			( $this->reactivation_handler )();
+		}
 
 		$this->active = true;
 		$this->hooks->register();
