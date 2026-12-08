@@ -11,6 +11,7 @@ namespace MahanClinic\Booking\Booking\Slots;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
+use MahanClinic\Booking\Support\Crypto;
 use MahanClinic\Booking\Support\Database\QueryableDatabaseConnectionInterface;
 use MahanClinic\Booking\Support\Database\UtcSessionGuard;
 use MahanClinic\Booking\Support\NonSecretConfig;
@@ -215,5 +216,174 @@ final class SlotHoldRepository {
 		}
 
 		return $expiries;
+	}
+
+	/**
+	 * Loads one mc_slot_holds row by binary slot_id without changing lock state.
+	 *
+	 * @param string $slot_id_binary 16-byte binary slot UUID.
+	 * @return SlotHoldRecord|null
+	 * @throws SlotStateException When slot_id_binary is invalid.
+	 */
+	public function find_by_slot_id( string $slot_id_binary ): ?SlotHoldRecord {
+		if ( ! Uuid::is_valid_binary( $slot_id_binary ) ) {
+			throw new SlotStateException( 'Hold slot_id must be a 16-byte binary UUID.' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->config->table_name( 'mc_slot_holds' );
+		$cols  = self::SELECT_COLUMNS;
+		$rows  = $this->connection->get_rows(
+			"SELECT {$cols} FROM `{$table}` WHERE `slot_id` = ?",
+			[ $slot_id_binary ]
+		);
+
+		return [] === $rows ? null : SlotHoldRecord::from_row( $rows[0] );
+	}
+
+	/**
+	 * Inserts one new mc_slot_holds lease using the captured DB UTC clock and 10-minute lease interval.
+	 *
+	 * @param string            $slot_id_binary    16-byte binary slot UUID.
+	 * @param string            $context_hash      32-byte binary context_hash.
+	 * @param string            $hold_token_hash   32-byte binary SHA-256 hold token hash.
+	 * @param DateTimeImmutable $issued_at_db_utc  Database UTC_TIMESTAMP(6) instant.
+	 * @param int               $ttl_minutes       Lease duration in minutes (default 10).
+	 * @return SlotHoldRecord
+	 * @throws SlotStateException When inputs are invalid or insert fails to affect one row.
+	 */
+	public function insert_hold(
+		string $slot_id_binary,
+		string $context_hash,
+		string $hold_token_hash,
+		DateTimeImmutable $issued_at_db_utc,
+		int $ttl_minutes = NonSecretConfig::HOLD_DURATION_MINUTES
+	): SlotHoldRecord {
+		if ( ! Uuid::is_valid_binary( $slot_id_binary ) ) {
+			throw new SlotStateException( 'Hold slot_id must be a 16-byte binary UUID.' );
+		}
+
+		if ( Crypto::DIGEST_BINARY_LENGTH !== strlen( $context_hash ) || Crypto::DIGEST_BINARY_LENGTH !== strlen( $hold_token_hash ) ) {
+			throw new SlotStateException( 'Hold context_hash and hold_token_hash must be 32-byte binary hashes.' );
+		}
+
+		if ( $ttl_minutes < 1 ) {
+			throw new SlotStateException( 'Hold TTL must be at least 1 minute.' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$now_str  = InstantCodec::format_db_utc( $issued_at_db_utc );
+		$table    = $this->config->table_name( 'mc_slot_holds' );
+		$affected = $this->connection->execute(
+			"INSERT INTO `{$table}` (`slot_id`, `context_hash`, `hold_token_hash`, `issued_at`, `expires_at`) VALUES (?, ?, ?, ?, DATE_ADD(?, INTERVAL ? MINUTE))",
+			[
+				$slot_id_binary,
+				$context_hash,
+				$hold_token_hash,
+				$now_str,
+				$now_str,
+				$ttl_minutes,
+			]
+		);
+
+		if ( 1 !== $affected ) {
+			throw new SlotStateException( 'Expected exactly one inserted mc_slot_holds row.' );
+		}
+
+		$loaded = $this->find_by_slot_id( $slot_id_binary );
+		if ( null === $loaded ) {
+			throw new SlotStateException( 'Newly inserted mc_slot_holds row could not be loaded.' );
+		}
+
+		return $loaded;
+	}
+
+	/**
+	 * Atomically moves one valid unexpired hold row to a different locked slot in a single UPDATE statement.
+	 *
+	 * Never deletes/re-inserts or creates a temporary second hold row (HOLD step 5).
+	 *
+	 * @param SlotHoldRecord    $locked_old_hold     Locked valid old hold record.
+	 * @param string            $new_slot_id_binary  Target 16-byte binary slot UUID.
+	 * @param string            $new_hold_token_hash Newly generated 32-byte binary SHA-256 token hash.
+	 * @param DateTimeImmutable $issued_at_db_utc    Database UTC_TIMESTAMP(6) instant.
+	 * @param int               $ttl_minutes         Lease duration in minutes (default 10).
+	 * @return SlotHoldRecord|null Reloaded updated record, or null when exact unexpired match failed.
+	 * @throws SlotStateException When inputs are invalid.
+	 */
+	public function replace_locked_hold(
+		SlotHoldRecord $locked_old_hold,
+		string $new_slot_id_binary,
+		string $new_hold_token_hash,
+		DateTimeImmutable $issued_at_db_utc,
+		int $ttl_minutes = NonSecretConfig::HOLD_DURATION_MINUTES
+	): ?SlotHoldRecord {
+		if ( ! Uuid::is_valid_binary( $new_slot_id_binary ) ) {
+			throw new SlotStateException( 'Target replacement slot_id must be a 16-byte binary UUID.' );
+		}
+
+		if ( Crypto::DIGEST_BINARY_LENGTH !== strlen( $new_hold_token_hash ) ) {
+			throw new SlotStateException( 'Replacement hold_token_hash must be a 32-byte binary hash.' );
+		}
+
+		if ( $ttl_minutes < 1 ) {
+			throw new SlotStateException( 'Hold TTL must be at least 1 minute.' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$now_str  = InstantCodec::format_db_utc( $issued_at_db_utc );
+		$table    = $this->config->table_name( 'mc_slot_holds' );
+		$affected = $this->connection->execute(
+			"UPDATE `{$table}` SET `slot_id` = ?, `hold_token_hash` = ?, `issued_at` = ?, `expires_at` = DATE_ADD(?, INTERVAL ? MINUTE) WHERE `slot_id` = ? AND `context_hash` = ? AND `hold_token_hash` = ? AND `expires_at` > ?",
+			[
+				$new_slot_id_binary,
+				$new_hold_token_hash,
+				$now_str,
+				$now_str,
+				$ttl_minutes,
+				$locked_old_hold->slot_id_binary(),
+				$locked_old_hold->context_hash(),
+				$locked_old_hold->hold_token_hash(),
+				$now_str,
+			]
+		);
+
+		if ( 1 !== $affected ) {
+			return null;
+		}
+
+		$loaded = $this->find_by_slot_id( $new_slot_id_binary );
+		if ( null === $loaded ) {
+			throw new SlotStateException( 'Replaced mc_slot_holds row could not be loaded.' );
+		}
+
+		return $loaded;
+	}
+
+	/**
+	 * Deletes an expired hold row under its locked slot without locking or updating its owning context row.
+	 *
+	 * @param SlotHoldRecord    $locked_hold Locked expired hold record.
+	 * @param DateTimeImmutable $utc_now     Captured DB UTC_TIMESTAMP(6) instant.
+	 * @return bool True when exactly one expired row was deleted.
+	 */
+	public function delete_expired_hold_under_slot_lock( SlotHoldRecord $locked_hold, DateTimeImmutable $utc_now ): bool {
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$now_str  = InstantCodec::format_db_utc( $utc_now );
+		$table    = $this->config->table_name( 'mc_slot_holds' );
+		$affected = $this->connection->execute(
+			"DELETE FROM `{$table}` WHERE `slot_id` = ? AND `context_hash` = ? AND `expires_at` <= ?",
+			[
+				$locked_hold->slot_id_binary(),
+				$locked_hold->context_hash(),
+				$now_str,
+			]
+		);
+
+		return 1 === $affected;
 	}
 }
