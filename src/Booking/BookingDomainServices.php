@@ -27,6 +27,7 @@ use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsService;
 use MahanClinic\Booking\Booking\Scheduling\TimezoneMigrationService;
 use MahanClinic\Booking\Booking\Slots\AdministrativeSlotInvalidator;
+use MahanClinic\Booking\Booking\Slots\BookingCommitService;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
 use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
 use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
@@ -132,6 +133,13 @@ final class BookingDomainServices {
 	 * @var SlotHoldService
 	 */
 	private SlotHoldService $slot_holds;
+
+	/**
+	 * Atomic booking commit lease and local outcome service.
+	 *
+	 * @var BookingCommitService
+	 */
+	private BookingCommitService $booking_commits;
 
 	/**
 	 * Constructor.
@@ -320,6 +328,21 @@ final class BookingDomainServices {
 			$resolved_maintenance,
 			$utc_now_provider
 		);
+
+		$this->booking_commits = new BookingCommitService(
+			$connection,
+			$transactions,
+			$context_repo,
+			$slot_repo,
+			$hold_repo,
+			$doctor_repo,
+			$assignment_repo,
+			$settings_repo,
+			$readiness_eval,
+			$timezone_authority,
+			$resolved_maintenance,
+			$utc_now_provider
+		);
 	}
 
 	/**
@@ -428,5 +451,14 @@ final class BookingDomainServices {
 	 */
 	public function slot_holds(): SlotHoldService {
 		return $this->slot_holds;
+	}
+
+	/**
+	 * Returns atomic booking commit lease and local outcome service.
+	 *
+	 * @return BookingCommitService
+	 */
+	public function booking_commits(): BookingCommitService {
+		return $this->booking_commits;
 	}
 }
