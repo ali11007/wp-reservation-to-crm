@@ -181,6 +181,42 @@ final class DoctorSlotRepository {
 	}
 
 	/**
+	 * Queries one doctor's enabled future available slots in [start_local_date, end_local_date] via the public index.
+	 *
+	 * @param string            $doctor_id_binary 16-byte binary doctor UUID.
+	 * @param string            $start_local_date Inclusive start Gregorian YYYY-MM-DD local date.
+	 * @param string            $end_local_date   Inclusive end Gregorian YYYY-MM-DD local date.
+	 * @param DateTimeImmutable $captured_utc_now Request-captured UTC instant for future filtering.
+	 * @return DoctorSlotRecord[]
+	 */
+	public function find_public_available_slots_in_horizon(
+		string $doctor_id_binary,
+		string $start_local_date,
+		string $end_local_date,
+		DateTimeImmutable $captured_utc_now
+	): array {
+		$this->assert_binary_uuid( $doctor_id_binary, 'doctor_id' );
+		$start = LocalDateTimeProjector::parse_local_date( $start_local_date )['formatted'];
+		$end   = LocalDateTimeProjector::parse_local_date( $end_local_date )['formatted'];
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->table_name();
+		$cols  = self::SELECT_COLUMNS;
+		$rows  = $this->connection->get_rows(
+			"SELECT {$cols} FROM `{$table}` WHERE `doctor_id` = ? AND `local_date` BETWEEN ? AND ? AND `enabled` = 1 AND `state` = ? AND `starts_at_utc` > ? ORDER BY `local_date` ASC, `local_start_time` ASC",
+			[
+				$doctor_id_binary,
+				$start,
+				$end,
+				SlotState::AVAILABLE,
+				InstantCodec::format_db_utc( $captured_utc_now ),
+			]
+		);
+
+		return $this->hydrate_rows( $rows );
+	}
+
+	/**
 	 * Locks one slot row FOR UPDATE.
 	 *
 	 * @param string $slot_id_binary 16-byte binary slot UUID.

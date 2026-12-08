@@ -132,11 +132,12 @@ final class SlotHoldRepository {
 	/**
 	 * Returns a binary-slot-ID lookup set of unexpired active holds without exposing context hashes or tokens.
 	 *
-	 * @param string[] $slot_ids_binary Candidate 16-byte binary slot UUIDs.
+	 * @param string[]               $slot_ids_binary  Candidate 16-byte binary slot UUIDs.
+	 * @param DateTimeImmutable|null $captured_utc_now Optional captured UTC instant (defaults to SQL UTC_TIMESTAMP(6)).
 	 * @return array<string, bool> Map keyed by 16-byte binary slot_id => true for active holds.
 	 * @throws SlotStateException When any candidate slot ID is invalid.
 	 */
-	public function find_active_held_slot_id_set( array $slot_ids_binary ): array {
+	public function find_active_held_slot_id_set( array $slot_ids_binary, ?DateTimeImmutable $captured_utc_now = null ): array {
 		if ( [] === $slot_ids_binary ) {
 			return [];
 		}
@@ -154,10 +155,17 @@ final class SlotHoldRepository {
 		$placeholders = implode( ', ', array_fill( 0, count( $sorted_ids ), '?' ) );
 		$table        = $this->config->table_name( 'mc_slot_holds' );
 
-		$rows = $this->connection->get_rows(
-			"SELECT `slot_id` FROM `{$table}` WHERE `slot_id` IN ({$placeholders}) AND `expires_at` > UTC_TIMESTAMP(6)",
-			$sorted_ids
-		);
+		if ( null === $captured_utc_now ) {
+			$rows = $this->connection->get_rows(
+				"SELECT `slot_id` FROM `{$table}` WHERE `slot_id` IN ({$placeholders}) AND `expires_at` > UTC_TIMESTAMP(6)",
+				$sorted_ids
+			);
+		} else {
+			$rows = $this->connection->get_rows(
+				"SELECT `slot_id` FROM `{$table}` WHERE `slot_id` IN ({$placeholders}) AND `expires_at` > ?",
+				array_merge( $sorted_ids, [ InstantCodec::format_db_utc( $captured_utc_now ) ] )
+			);
+		}
 
 		$held = [];
 		foreach ( $rows as $row ) {
