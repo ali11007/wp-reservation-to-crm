@@ -386,4 +386,42 @@ final class SlotHoldRepository {
 
 		return 1 === $affected;
 	}
+
+	/**
+	 * Deletes a hold row only when slot_id, context_hash, and hold_token_hash all match (HOLD exact release).
+	 *
+	 * Ensures stale release tokens affect zero rows and cannot remove a newer replacement or another context's hold.
+	 *
+	 * @param string $slot_id_binary  16-byte binary slot UUID.
+	 * @param string $context_hash    32-byte binary context_hash.
+	 * @param string $hold_token_hash 32-byte binary SHA-256 hold token hash.
+	 * @return int Number of deleted rows (0 or 1).
+	 * @throws SlotStateException When binary inputs have invalid lengths.
+	 */
+	public function delete_by_slot_context_and_token_hash(
+		string $slot_id_binary,
+		string $context_hash,
+		string $hold_token_hash
+	): int {
+		if ( ! Uuid::is_valid_binary( $slot_id_binary ) ) {
+			throw new SlotStateException( 'Hold slot_id must be a 16-byte binary UUID.' );
+		}
+
+		if ( Crypto::DIGEST_BINARY_LENGTH !== strlen( $context_hash ) || Crypto::DIGEST_BINARY_LENGTH !== strlen( $hold_token_hash ) ) {
+			throw new SlotStateException( 'Hold context_hash and hold_token_hash must be 32-byte binary hashes.' );
+		}
+
+		$this->utc_guard->verify_utc_session( $this->connection );
+
+		$table = $this->config->table_name( 'mc_slot_holds' );
+
+		return $this->connection->execute(
+			"DELETE FROM `{$table}` WHERE `slot_id` = ? AND `context_hash` = ? AND `hold_token_hash` = ?",
+			[
+				$slot_id_binary,
+				$context_hash,
+				$hold_token_hash,
+			]
+		);
+	}
 }

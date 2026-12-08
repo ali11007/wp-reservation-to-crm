@@ -248,6 +248,159 @@ final class SlotHoldService {
 	}
 
 	/**
+	 * Releases an existing hold using exact slot_id + context_hash + hold_token_hash matching (HOLD / TEST H6).
+	 *
+	 * Lock order: mc_hold_contexts (context_hash) -> mc_doctor_slots (slot_id) -> mc_slot_holds (slot_id).
+	 * A stale release (including an old slot/token after replacement) deletes zero rows and leaves any replacement untouched.
+	 *
+	 * @param string      $slot_uuid  Target slot UUID.
+	 * @param FormContext $context    Verified opaque context carrying BINARY(32) context_hash.
+	 * @param string      $hold_token Raw hold token presented by caller.
+	 * @param string      $reason     Release reason constant from SlotHoldReleaseResult::ALLOWED_REASONS.
+	 * @return SlotHoldReleaseResult
+	 * @throws SlotHoldException When slot UUID or release reason is invalid, or deadlock retries exhaust.
+	 */
+	public function release_hold(
+		string $slot_uuid,
+		FormContext $context,
+		string $hold_token,
+		string $reason = SlotHoldReleaseResult::REASON_CANCEL
+	): SlotHoldReleaseResult {
+		$slot_id_binary       = $this->parse_uuid_or_throw( $slot_uuid, 'slot' );
+		$normalized_slot_uuid = Uuid::from_binary( $slot_id_binary );
+
+		if ( ! in_array( $reason, SlotHoldReleaseResult::ALLOWED_REASONS, true ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed domain error code constant.
+			throw new SlotHoldException( 'Invalid hold release reason.', 400, SlotHoldException::CODE_INVALID_SLOT_ID );
+		}
+
+		if ( '' === $hold_token ) {
+			return SlotHoldReleaseResult::not_released( $normalized_slot_uuid, $reason );
+		}
+
+		$token_hash   = Crypto::hash_token( $hold_token );
+		$context_hash = $context->context_hash();
+
+		try {
+			return $this->transactions->run(
+				function ( DatabaseConnectionInterface $conn ) use (
+					$slot_id_binary,
+					$normalized_slot_uuid,
+					$context_hash,
+					$token_hash,
+					$reason
+				): SlotHoldReleaseResult {
+					return $this->execute_release_in_transaction(
+						$conn,
+						$slot_id_binary,
+						$normalized_slot_uuid,
+						$context_hash,
+						$token_hash,
+						$reason
+					);
+				}
+			);
+		} catch ( DeadlockRetryExhaustedException $exception ) {
+			unset( $exception );
+			throw SlotHoldException::retry();
+		} catch ( DatabaseQueryException $exception ) {
+			if ( DeadlockClassifier::is_lock_wait_timeout( $exception ) ) {
+				throw SlotHoldException::retry();
+			}
+
+			throw SlotHoldException::internal_error();
+		}
+	}
+
+	/**
+	 * Releases a hold for explicit in-flow cancellation using exact slot+context+token matching.
+	 *
+	 * @param string      $slot_uuid  Held slot UUID.
+	 * @param FormContext $context    Verified opaque context.
+	 * @param string      $hold_token Raw hold token.
+	 * @return SlotHoldReleaseResult
+	 */
+	public function release_for_cancel( string $slot_uuid, FormContext $context, string $hold_token ): SlotHoldReleaseResult {
+		return $this->release_hold( $slot_uuid, $context, $hold_token, SlotHoldReleaseResult::REASON_CANCEL );
+	}
+
+	/**
+	 * Releases a hold before changing service, doctor, date, or slot selection (FR-006 / HOLD).
+	 *
+	 * @param string      $slot_uuid    Held slot UUID.
+	 * @param FormContext $context      Verified opaque context.
+	 * @param string      $hold_token   Raw hold token.
+	 * @param string      $change_scope Change reason (change_service, change_doctor, change_date, change_selection).
+	 * @return SlotHoldReleaseResult
+	 */
+	public function release_for_change(
+		string $slot_uuid,
+		FormContext $context,
+		string $hold_token,
+		string $change_scope = SlotHoldReleaseResult::REASON_CHANGE_SELECTION
+	): SlotHoldReleaseResult {
+		return $this->release_hold( $slot_uuid, $context, $hold_token, $change_scope );
+	}
+
+	/**
+	 * Executes exact hold release inside an active transaction following HoldContext -> DoctorSlot -> SlotHold lock order.
+	 *
+	 * @param DatabaseConnectionInterface $conn                 Active transaction connection.
+	 * @param string                      $slot_id_binary       16-byte binary slot UUID.
+	 * @param string                      $normalized_slot_uuid Canonical slot UUID string.
+	 * @param string                      $context_hash         32-byte binary context_hash.
+	 * @param string                      $token_hash           32-byte binary SHA-256 hold token hash.
+	 * @param string                      $reason               Allowlisted release reason.
+	 * @return SlotHoldReleaseResult
+	 * @throws SlotHoldException When clearing a matching context pointer unexpectedly fails.
+	 */
+	private function execute_release_in_transaction(
+		DatabaseConnectionInterface $conn,
+		string $slot_id_binary,
+		string $normalized_slot_uuid,
+		string $context_hash,
+		string $token_hash,
+		string $reason
+	): SlotHoldReleaseResult {
+		// Step 1: Lock HoldContext first.
+		$locked_context = $this->contexts->lock_existing_context( $context_hash );
+		if ( null === $locked_context ) {
+			return SlotHoldReleaseResult::not_released( $normalized_slot_uuid, $reason );
+		}
+
+		$utc_now = $this->capture_utc_now( $conn );
+
+		if ( is_callable( $this->before_slot_lock_hook ) ) {
+			call_user_func(
+				$this->before_slot_lock_hook,
+				$context_hash,
+				$slot_id_binary,
+				$locked_context->current_slot_id_binary()
+			);
+		}
+
+		// Step 2: Lock DoctorSlot second, then SlotHold third.
+		$this->slots->lock_slot_by_id( $slot_id_binary );
+		$this->holds->lock_holds_by_slot_ids( [ $slot_id_binary ] );
+
+		// Step 3: Delete strictly on slot_id + context_hash + hold_token_hash match.
+		$deleted = $this->holds->delete_by_slot_context_and_token_hash( $slot_id_binary, $context_hash, $token_hash );
+		if ( 1 !== $deleted ) {
+			return SlotHoldReleaseResult::not_released( $normalized_slot_uuid, $reason );
+		}
+
+		// Clear context pointer only when it still references the released slot (never touches a newer replacement pointer).
+		if ( $locked_context->current_slot_id_binary() === $slot_id_binary ) {
+			$cleared = $this->contexts->update_current_slot_id( $context_hash, null, $slot_id_binary, $utc_now, true );
+			if ( ! $cleared ) {
+				throw SlotHoldException::internal_error();
+			}
+		}
+
+		return SlotHoldReleaseResult::released( $normalized_slot_uuid, $reason );
+	}
+
+	/**
 	 * Executes the normative HOLD step 1-6 acquire/reuse/replace sequence inside an active transaction.
 	 *
 	 * @param DatabaseConnectionInterface $conn                         Active transaction connection.

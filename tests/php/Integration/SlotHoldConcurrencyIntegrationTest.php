@@ -11,6 +11,7 @@ namespace MahanClinic\Booking\Tests\Integration;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use MahanClinic\Booking\Booking\BookingDomainServices;
 use MahanClinic\Booking\Booking\Catalog\DoctorRepository;
 use MahanClinic\Booking\Booking\Catalog\LocalizedNameSet;
 use MahanClinic\Booking\Booking\Catalog\ServiceDoctorAssignmentRepository;
@@ -371,6 +372,70 @@ final class SlotHoldConcurrencyIntegrationTest extends TestCase {
 			$this->assertSame( $slot_u, $by_ctx[ $ctx_b->context_hash() ]['slot_id'] );
 			$this->assertTrue( Crypto::verify_token_hash( $hold_a1->hold_token(), (string) $by_ctx[ $ctx_a->context_hash() ]['hold_token_hash'] ) );
 		}
+	}
+
+	/**
+	 * Verifies TEST H6, H7, and H8 against real InnoDB connections and wired BookingDomainServices.
+	 */
+	public function test_h6_h7_and_h8_real_innodb_stale_release_and_domain_invalidation(): void {
+		$this->assertNotNull( $this->conn_a );
+		$this->assertNotNull( $this->conn_b );
+
+		$fixture = $this->seed_future_fixture( 2 );
+		$slot_s  = $fixture['slots'][0];
+		$slot_t  = $fixture['slots'][1];
+		$doc_id  = Uuid::from_binary( $fixture['doctor_id'] );
+		$svc_id  = Uuid::from_binary( $fixture['service_id'] );
+
+		$config = new NonSecretConfig(
+			static fn ( string $name, $default_value ) => $default_value,
+			static fn (): string => 'Asia/Tehran',
+			self::TEST_PREFIX
+		);
+
+		$admin_domain = new BookingDomainServices(
+			new MysqliDatabaseConnection( $this->conn_a ),
+			new CapabilityGuard(
+				static fn (): bool => true,
+				static fn (): bool => true
+			),
+			$config,
+			new DidarSecretCipher( self::TEST_MASTER_KEY )
+		);
+		$public_holds = $this->create_mysqli_service( $this->conn_b );
+		$ctx_a        = $this->make_context( 'h6-h8-context-a' );
+
+		// H6: Acquire S (a1), replace S -> T (a2), then stale release (S, a1) -> 0 rows deleted, T(a2) remains.
+		$hold_a1 = $public_holds->acquire_hold( Uuid::from_binary( $slot_s ), $doc_id, $ctx_a, null, $svc_id );
+		$hold_a2 = $public_holds->acquire_hold( Uuid::from_binary( $slot_t ), $doc_id, $ctx_a, $hold_a1->hold_token(), $svc_id );
+		$stale   = $public_holds->release_for_cancel( Uuid::from_binary( $slot_s ), $ctx_a, $hold_a1->hold_token() );
+		$this->assertFalse( $stale->is_released() );
+		$holds_h6 = $this->fetch_all_holds();
+		$this->assertCount( 1, $holds_h6 );
+		$this->assertSame( $slot_t, $holds_h6[0]['slot_id'] );
+		$this->assertTrue( Crypto::verify_token_hash( $hold_a2->hold_token(), (string) $holds_h6[0]['hold_token_hash'] ) );
+
+		// H7: Admin disables T via DoctorCalendarService::save_calendar -> hold deleted and T unavailable.
+		$cal = $admin_domain->doctor_calendar()->load_calendar( $doc_id );
+		$admin_domain->doctor_calendar()->save_calendar(
+			$doc_id,
+			[
+				[
+					'local_date' => (string) $cal->slots()[0]->local_date(),
+					'local_time' => '09:00',
+					'enabled'    => true,
+				],
+			],
+			$cal->revision(),
+			$cal->scheduling_revision()
+		);
+		$this->assertCount( 0, $this->fetch_all_holds() );
+
+		// H8: Acquire S, then global grid change removes S hold and updates revisions.
+		$public_holds->acquire_hold( Uuid::from_binary( $slot_s ), $doc_id, $ctx_a, null, $svc_id );
+		$this->assertCount( 1, $this->fetch_all_holds() );
+		$admin_domain->scheduling_settings()->save_global_grid( 60, '09:00', '12:00', true );
+		$this->assertCount( 0, $this->fetch_all_holds() );
 	}
 
 	/**
