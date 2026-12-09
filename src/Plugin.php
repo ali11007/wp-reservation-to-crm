@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace MahanClinic\Booking;
 
+use MahanClinic\Booking\Admin\AdminSettingsPage;
 use MahanClinic\Booking\Booking\Catalog\BookedTombstoneRepository;
 use MahanClinic\Booking\Booking\Scheduling\CalendarDraftRepository;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
@@ -110,6 +111,13 @@ final class Plugin {
 	private AssetRegistry $assets;
 
 	/**
+	 * Restricted settings/admin UI shell.
+	 *
+	 * @var AdminSettingsPage
+	 */
+	private AdminSettingsPage $admin_settings_page;
+
+	/**
 	 * Whether WordPress lifecycle activation/deactivation hooks have been attached.
 	 *
 	 * @var bool
@@ -148,13 +156,14 @@ final class Plugin {
 			return $this->lifecycle->is_active();
 		};
 
-		$this->routes = new RouteRegistry( $this->capability_guard, $active_check );
-		$this->assets = new AssetRegistry(
+		$this->routes              = new RouteRegistry( $this->capability_guard, $active_check );
+		$this->assets              = new AssetRegistry(
 			$this->plugin_dir,
 			$this->plugin_url,
 			self::VERSION,
 			$active_check
 		);
+		$this->admin_settings_page = new AdminSettingsPage( $this->capability_guard, $this->assets );
 
 		$this->define_hooks();
 	}
@@ -349,6 +358,8 @@ final class Plugin {
 		$this->hooks->add_action( 'rest_api_init', [ $this->routes, 'register_routes' ] );
 		$this->hooks->add_action( 'wp_enqueue_scripts', [ $this->assets, 'register_public_assets' ] );
 		$this->hooks->add_action( 'admin_enqueue_scripts', [ $this->assets, 'register_admin_assets' ] );
+		$this->hooks->add_action( 'admin_menu', [ $this->admin_settings_page, 'register_menu' ] );
+		$this->hooks->add_action( 'admin_enqueue_scripts', [ $this->admin_settings_page, 'enqueue_assets' ] );
 	}
 
 	/**

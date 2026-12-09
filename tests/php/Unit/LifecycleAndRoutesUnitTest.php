@@ -122,7 +122,7 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 
 		$this->assertSame( [], $plugin->routes()->get_routes() );
 		$this->assertSame(
-			[ 'init', 'rest_api_init', 'wp_enqueue_scripts', 'admin_enqueue_scripts' ],
+			[ 'init', 'rest_api_init', 'wp_enqueue_scripts', 'admin_enqueue_scripts', 'admin_menu' ],
 			$plugin->hooks()->hook_names()
 		);
 		$this->assertTrue( $plugin->hooks()->is_registered() );
