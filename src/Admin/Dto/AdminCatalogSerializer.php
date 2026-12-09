@@ -14,6 +14,7 @@ use MahanClinic\Booking\Booking\Catalog\DoctorRecord;
 use MahanClinic\Booking\Booking\Catalog\ExtraFieldMappingCheckerInterface;
 use MahanClinic\Booking\Booking\Catalog\ServiceExtraField;
 use MahanClinic\Booking\Booking\Catalog\ServiceRecord;
+use MahanClinic\Booking\Booking\Scheduling\DoctorCalendarSaveResult;
 use MahanClinic\Booking\Booking\Scheduling\GlobalSchedulingSaveResult;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRecord;
 use MahanClinic\Booking\Booking\Slots\InvalidationResult;
@@ -250,6 +251,24 @@ final class AdminCatalogSerializer {
 			'preserved_terminal_slot_count' => count( $invalidation->preserved_terminal_slot_ids() ),
 			'affected_doctor_ids'           => $affected_doctor_ids,
 			'has_mutations'                 => $invalidation->has_mutations(),
+		];
+	}
+
+	/**
+	 * Serializes DoctorCalendarSaveResult safely without drafts or hold-owner data.
+	 *
+	 * @param DoctorCalendarSaveResult $result Saved calendar outcome.
+	 * @return array<string, mixed>
+	 */
+	public static function doctor_calendar_save_result( DoctorCalendarSaveResult $result ): array {
+		return [
+			'changed'             => $result->changed(),
+			'previous_revision'   => $result->previous_revision(),
+			'current_revision'    => $result->current_revision(),
+			'scheduling_revision' => $result->scheduling_revision(),
+			'draft_deleted'       => $result->draft_deleted(),
+			'invalidation'        => self::invalidation_summary( $result->invalidation() ),
+			'calendar'            => $result->grid()->to_array(),
 		];
 	}
 }

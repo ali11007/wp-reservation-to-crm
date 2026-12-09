@@ -58,6 +58,26 @@ final class AdminRequestInput {
 	}
 
 	/**
+	 * Reads a sanitized HTTP request header case-insensitively.
+	 *
+	 * @param string $name Header name (e.g., If-Match, X-MC-Draft-Tab-Secret).
+	 * @return string|null
+	 */
+	public function header( string $name ): ?string {
+		return $this->security_request->header( $name );
+	}
+
+	/**
+	 * Reads an HTTP cookie by name.
+	 *
+	 * @param string $name Cookie name.
+	 * @return string|null
+	 */
+	public function cookie( string $name ): ?string {
+		return $this->security_request->cookie( $name );
+	}
+
+	/**
 	 * Reads a parameter from route params, body/JSON payload, or query fallback.
 	 *
 	 * @param string $key Parameter key.
@@ -181,6 +201,62 @@ final class AdminRequestInput {
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Static validation text with parameter key name only.
 			throw new AdminInputValidationException( sprintf( 'Invalid UUID format for "%s".', $key ), 'mc_admin_invalid_uuid', 400, $key, $exception );
 		}
+	}
+
+	/**
+	 * Parses an optional canonical UUID parameter, returning null when absent or null.
+	 *
+	 * @param string $key Parameter name.
+	 * @return string|null
+	 * @throws AdminInputValidationException When supplied with invalid non-UUID value.
+	 */
+	public function optional_uuid( string $key ): ?string {
+		if ( ! $this->has( $key ) ) {
+			return null;
+		}
+
+		$raw = $this->get( $key );
+		if ( null === $raw || '' === $raw ) {
+			return null;
+		}
+
+		return $this->require_uuid( $key );
+	}
+
+	/**
+	 * Parses a GET query boolean parameter accepting strict booleans or exact string flags (`true`/`false`/`1`/`0`).
+	 *
+	 * @param string $key      Query parameter name.
+	 * @param bool   $fallback Default value when omitted.
+	 * @return bool
+	 * @throws AdminInputValidationException When supplied value is not an accepted query boolean token.
+	 */
+	public function optional_query_bool( string $key, bool $fallback = true ): bool {
+		if ( ! $this->has( $key ) ) {
+			return $fallback;
+		}
+
+		$raw = $this->get( $key );
+		if ( null === $raw || '' === $raw ) {
+			return $fallback;
+		}
+
+		if ( is_bool( $raw ) ) {
+			return $raw;
+		}
+
+		if ( is_string( $raw ) ) {
+			$normalized = strtolower( trim( $raw ) );
+			if ( 'true' === $normalized || '1' === $normalized ) {
+				return true;
+			}
+			if ( 'false' === $normalized || '0' === $normalized ) {
+				return false;
+			}
+		}
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Static key name only.
+		throw new AdminInputValidationException( sprintf( 'Query parameter "%s" must be a boolean.', $key ), 'mc_admin_invalid_input', 400, $key );
 	}
 
 	/**

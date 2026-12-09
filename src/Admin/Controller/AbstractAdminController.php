@@ -16,6 +16,7 @@ use MahanClinic\Booking\Http\RequestSecurityMiddleware;
 use MahanClinic\Booking\Http\SecurityAuthorizationResult;
 use MahanClinic\Booking\Http\SecurityPolicy;
 use MahanClinic\Booking\Http\SecurityRequest;
+use MahanClinic\Booking\Support\SafeErrorEnvelope;
 use Throwable;
 
 /**
@@ -78,6 +79,14 @@ abstract class AbstractAdminController {
 
 					if ( $response instanceof AdminRestResponse ) {
 						return $response->to_rest_response();
+					}
+
+					if ( $response instanceof SafeErrorEnvelope ) {
+						return class_exists( \WP_Error::class ) ? $response->to_wp_error() : $response;
+					}
+
+					if ( class_exists( \WP_Error::class ) && $response instanceof \WP_Error ) {
+						return $response;
 					}
 
 					return AdminRestResponse::ok( is_array( $response ) ? $response : [] )->to_rest_response();

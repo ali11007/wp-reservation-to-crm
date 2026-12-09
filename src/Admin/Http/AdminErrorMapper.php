@@ -12,8 +12,11 @@ namespace MahanClinic\Booking\Admin\Http;
 use InvalidArgumentException;
 use MahanClinic\Booking\Booking\Catalog\CatalogImpactException;
 use MahanClinic\Booking\Booking\Catalog\CatalogValidationException;
+use MahanClinic\Booking\Booking\Scheduling\CalendarDraftException;
+use MahanClinic\Booking\Booking\Scheduling\DoctorCalendarException;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsException;
 use MahanClinic\Booking\Booking\Scheduling\TimezoneMigrationException;
+use MahanClinic\Booking\Booking\Slots\NeedsReviewFinalizationException;
 use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapException;
 use MahanClinic\Booking\Didar\Settings\DidarSettingsException;
 use MahanClinic\Booking\Support\SafeErrorEnvelope;
@@ -57,6 +60,25 @@ final class AdminErrorMapper {
 				$exception->getMessage(),
 				$exception->status_code(),
 				$data
+			);
+		}
+
+		if ( $exception instanceof DoctorCalendarException ) {
+			return self::map_doctor_calendar_exception( $exception );
+		}
+
+		if ( $exception instanceof CalendarDraftException ) {
+			return self::map_calendar_draft_exception( $exception );
+		}
+
+		if ( $exception instanceof NeedsReviewFinalizationException ) {
+			$status = (int) $exception->getCode();
+			$status = $status >= 400 && $status < 600 ? $status : 400;
+
+			return SafeErrorEnvelope::make(
+				'mc_' . $exception->error_code(),
+				$exception->getMessage(),
+				$status
 			);
 		}
 
@@ -182,5 +204,68 @@ final class AdminErrorMapper {
 		}
 
 		return SafeErrorEnvelope::make( 'mc_catalog_validation_error', $message, 400 );
+	}
+
+	/**
+	 * Builds a redacted 409 calendar_conflict response carrying current revisions and canonical reload URL/path.
+	 *
+	 * @param DoctorCalendarException $exception Calendar conflict domain exception.
+	 * @param string                  $doctor_id Canonical doctor UUID string.
+	 * @return SafeErrorEnvelope
+	 */
+	public static function calendar_conflict_envelope( DoctorCalendarException $exception, string $doctor_id ): SafeErrorEnvelope {
+		return SafeErrorEnvelope::make(
+			'mc_' . $exception->error_code(),
+			$exception->getMessage(),
+			$exception->status_code(),
+			[
+				'current_revision'            => $exception->current_revision(),
+				'current_scheduling_revision' => $exception->current_scheduling_revision(),
+				'reload_path'                 => '/mahan-clinic/v1/admin/doctors/' . $doctor_id . '/calendar',
+			]
+		);
+	}
+
+	/**
+	 * Maps DoctorCalendarException preserving 409 calendar_conflict revision metadata without draft/hold leaks.
+	 *
+	 * @param DoctorCalendarException $exception Calendar domain exception.
+	 * @return SafeErrorEnvelope
+	 */
+	private static function map_doctor_calendar_exception( DoctorCalendarException $exception ): SafeErrorEnvelope {
+		$data = [];
+		if ( DoctorCalendarException::CODE_CONFLICT === $exception->error_code() ) {
+			$data = [
+				'current_revision'            => $exception->current_revision(),
+				'current_scheduling_revision' => $exception->current_scheduling_revision(),
+			];
+		}
+
+		return SafeErrorEnvelope::make(
+			'mc_' . $exception->error_code(),
+			$exception->getMessage(),
+			$exception->status_code(),
+			$data
+		);
+	}
+
+	/**
+	 * Maps CalendarDraftException preserving 409 draft_conflict revision metadata without exposing other admins' drafts.
+	 *
+	 * @param CalendarDraftException $exception Calendar draft domain exception.
+	 * @return SafeErrorEnvelope
+	 */
+	private static function map_calendar_draft_exception( CalendarDraftException $exception ): SafeErrorEnvelope {
+		$data = [];
+		if ( null !== $exception->current_draft_revision() ) {
+			$data['current_draft_revision'] = $exception->current_draft_revision();
+		}
+
+		return SafeErrorEnvelope::make(
+			'mc_' . $exception->error_code(),
+			$exception->getMessage(),
+			$exception->status_code(),
+			$data
+		);
 	}
 }
