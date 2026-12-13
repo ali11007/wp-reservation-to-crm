@@ -102,10 +102,11 @@ final class PublicRequestInput {
 	 * Enforces an explicit allowlist on top-level request body keys.
 	 *
 	 * @param string[] $allowed_keys Permitted top-level body keys.
+	 * @param string   $error_code   Safe machine error code on rejection.
 	 * @return void
 	 * @throws PublicInputValidationException When an unexpected parameter is supplied.
 	 */
-	public function assert_allowed_body_keys( array $allowed_keys ): void {
+	public function assert_allowed_body_keys( array $allowed_keys, string $error_code = 'invalid_request' ): void {
 		$body = $this->body_params();
 		if ( [] === $body ) {
 			return;
@@ -116,10 +117,10 @@ final class PublicRequestInput {
 
 		foreach ( array_keys( $body ) as $key ) {
 			if ( ! is_string( $key ) || ! isset( $permitted[ $key ] ) ) {
-				// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Safe static localized message and fixed key identifier.
+				// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Safe static localized message and fixed key/code identifiers.
 				throw PublicInputValidationException::create(
 					Localization::translate( 'Request contains an unexpected parameter.' ),
-					'invalid_request',
+					$error_code,
 					400,
 					is_string( $key ) ? $key : null
 				);
@@ -404,11 +405,11 @@ final class PublicRequestInput {
 	}
 
 	/**
-	 * Extracts JSON/body params from WP_REST_Request or SecurityRequest params.
+	 * Extracts JSON/body params from WP_REST_Request.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function body_params(): array {
+	public function body_params(): array {
 		if ( null !== $this->body_params ) {
 			return $this->body_params;
 		}

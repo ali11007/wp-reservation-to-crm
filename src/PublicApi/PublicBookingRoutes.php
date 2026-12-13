@@ -13,12 +13,13 @@ use MahanClinic\Booking\Http\RateLimitRule;
 use MahanClinic\Booking\Http\RequestSecurityMiddleware;
 use MahanClinic\Booking\Http\RouteRegistry;
 use MahanClinic\Booking\Http\SecurityPolicy;
+use MahanClinic\Booking\PublicApi\Controller\PublicBookingsController;
 use MahanClinic\Booking\PublicApi\Controller\PublicCaptchaController;
 use MahanClinic\Booking\PublicApi\Controller\PublicCatalogAndSlotsController;
 use MahanClinic\Booking\PublicApi\Controller\PublicHoldsController;
 
 /**
- * Registers public read, hold, and CAPTCHA routes under mahan-clinic/v1 (excluding POST /bookings, which belongs to IMP-049).
+ * Registers public read, hold, CAPTCHA, and (when configured) booking submission routes under mahan-clinic/v1.
  */
 final class PublicBookingRoutes {
 
@@ -79,6 +80,20 @@ final class PublicBookingRoutes {
 	private RateLimitRule $captcha_rate_limit;
 
 	/**
+	 * Optional booking submission controller (IMP-049).
+	 *
+	 * @var PublicBookingsController|null
+	 */
+	private ?PublicBookingsController $bookings;
+
+	/**
+	 * Rate-limit rule for final booking submissions.
+	 *
+	 * @var RateLimitRule
+	 */
+	private RateLimitRule $booking_rate_limit;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param RequestSecurityMiddleware       $security           HTTP security middleware.
@@ -88,6 +103,8 @@ final class PublicBookingRoutes {
 	 * @param RateLimitRule|null              $read_rate_limit    Optional public read rate limit override.
 	 * @param RateLimitRule|null              $hold_rate_limit    Optional public hold rate limit override.
 	 * @param RateLimitRule|null              $captcha_rate_limit Optional public CAPTCHA rate limit override.
+	 * @param PublicBookingsController|null   $bookings           Optional IMP-049 booking submission controller.
+	 * @param RateLimitRule|null              $booking_rate_limit Optional booking submission rate limit override.
 	 */
 	public function __construct(
 		RequestSecurityMiddleware $security,
@@ -96,7 +113,9 @@ final class PublicBookingRoutes {
 		PublicCaptchaController $captcha,
 		?RateLimitRule $read_rate_limit = null,
 		?RateLimitRule $hold_rate_limit = null,
-		?RateLimitRule $captcha_rate_limit = null
+		?RateLimitRule $captcha_rate_limit = null,
+		?PublicBookingsController $bookings = null,
+		?RateLimitRule $booking_rate_limit = null
 	) {
 		$this->security           = $security;
 		$this->catalog_and_slots  = $catalog_and_slots;
@@ -105,6 +124,8 @@ final class PublicBookingRoutes {
 		$this->read_rate_limit    = $read_rate_limit ?? new RateLimitRule( 'public_read', 60, 60, RateLimitRule::KEY_IP );
 		$this->hold_rate_limit    = $hold_rate_limit ?? new RateLimitRule( 'public_hold', 20, 60, RateLimitRule::KEY_IP_AND_CONTEXT );
 		$this->captcha_rate_limit = $captcha_rate_limit ?? new RateLimitRule( 'public_captcha', 15, 60, RateLimitRule::KEY_IP_AND_CONTEXT );
+		$this->bookings           = $bookings;
+		$this->booking_rate_limit = $booking_rate_limit ?? new RateLimitRule( 'public_booking', 10, 60, RateLimitRule::KEY_IP_AND_CONTEXT );
 	}
 
 	/**
@@ -175,5 +196,16 @@ final class PublicBookingRoutes {
 			$this->captcha->create_challenge_handler( $captcha_policy ),
 			$mutation_permission
 		);
+
+		if ( null !== $this->bookings ) {
+			// Single-use CAPTCHA is verified inside BookingApplicationService/PublicBookingDetailsValidator to avoid double-consumption.
+			$booking_policy = SecurityPolicy::public_context_mutation( $this->booking_rate_limit, false );
+			$routes->add_public_route(
+				'/bookings',
+				'POST',
+				$this->bookings->submit_booking_handler( $booking_policy ),
+				$mutation_permission
+			);
+		}
 	}
 }
