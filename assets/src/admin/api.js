@@ -1,10 +1,29 @@
 /**
- * Shared restricted REST client for administrator endpoints (IMP-032 / IMP-033 / IMP-047).
+ * Shared restricted REST client for administrator endpoints (IMP-032 / IMP-033 / IMP-034 / IMP-047 / IMP-048).
  */
 
 export const getAdminConfig = () => window.MahanClinicBookingAdmin || {};
 
-export const adminRequest = async ( path, method = 'GET', body ) => {
+export const getResponseHeader = ( headers, name ) => {
+	if ( ! headers || ! name ) {
+		return null;
+	}
+	if ( typeof headers.get === 'function' ) {
+		return headers.get( name );
+	}
+	const target = name.toLowerCase();
+	for ( const key of Object.keys( headers ) ) {
+		if ( key.toLowerCase() === target ) {
+			return headers[ key ];
+		}
+	}
+	return null;
+};
+
+export const adminRequestWithMeta = async (
+	path,
+	{ method = 'GET', body, headers = {} } = {}
+) => {
 	const config = getAdminConfig();
 	const response = await window.fetch(
 		`${ config.restRoot || '' }${ path }`,
@@ -14,6 +33,7 @@ export const adminRequest = async ( path, method = 'GET', body ) => {
 			headers: {
 				'Content-Type': 'application/json',
 				'X-WP-Nonce': config.nonce || '',
+				...headers,
 			},
 			body: body !== undefined ? JSON.stringify( body ) : undefined,
 		}
@@ -30,5 +50,14 @@ export const adminRequest = async ( path, method = 'GET', body ) => {
 		throw error;
 	}
 
-	return data;
+	return {
+		data,
+		status: response.status,
+		headers: response.headers,
+	};
+};
+
+export const adminRequest = async ( path, method = 'GET', body ) => {
+	const result = await adminRequestWithMeta( path, { method, body } );
+	return result.data;
 };

@@ -1,0 +1,69 @@
+.mc-calendar-legend {
+	margin: 10px 0;
+}
+
+.mc-legend-item,
+.mc-slot-cell {
+	border: 1px solid #c3c4c7;
+	border-radius: 3px;
+	display: inline-block;
+	margin: 2px;
+	padding: 2px 6px;
+}
+
+.mc-calendar-day-cell {
+	vertical-align: top;
+}
+
+.mc-calendar-day-header {
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+
+.mc-slot-cell {
+	display: block;
+	margin-bottom: 4px;
+	padding: 2px;
+}
+
+.mc-slot-available {
+	background-color: #edfaef;
+	border-color: #00a32a;
+}
+
+.mc-slot-held {
+	background-color: #fcf9e8;
+	border-color: #dba617;
+}
+
+.mc-slot-unavailable,
+.mc-slot-disabled {
+	background-color: #f6f7f7;
+	border-color: #8c8f94;
+}
+
+.mc-slot-unconfigured {
+	background-color: #ffffff;
+	border-color: #dcdcde;
+	border-style: dashed;
+}
+
+.mc-slot-booked {
+	background-color: #f0f6fc;
+	border-color: #2271b1;
+}
+
+.mc-slot-booking-in-progress {
+	background-color: #f5f0fc;
+	border-color: #6b4fbb;
+}
+
+.mc-slot-needs-review-locked,
+.mc-slot-needs-review {
+	background-color: #fcf0f1;
+	border-color: #d63638;
+}
+
+.mc-slot-dirty {
+	box-shadow: 0 0 0 2px #2271b1;
+}

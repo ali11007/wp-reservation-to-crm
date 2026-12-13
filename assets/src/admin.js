@@ -12,6 +12,7 @@ import {
 	useState,
 } from '@wordpress/element';
 import { adminRequest } from './admin/api';
+import { CalendarEditor } from './admin/CalendarEditor';
 import { DoctorsManager } from './admin/DoctorsManager';
 import { Notice } from './admin/Notice';
 import { ServicesManager } from './admin/ServicesManager';
@@ -23,11 +24,18 @@ const TABS = [
 	{ id: 'settings', label: 'Settings & Integration' },
 	{ id: 'doctors', label: 'Doctors' },
 	{ id: 'services', label: 'Services' },
+	{ id: 'calendar', label: 'Calendar' },
 ];
 
-export const App = ( { initialTab = 'settings' } ) => {
+export const App = ( {
+	initialTab = 'settings',
+	initialCalendarLocale = 'fa',
+} ) => {
 	const [ activeTab, setActiveTab ] = useState( initialTab );
 	const [ catalogVersion, setCatalogVersion ] = useState( 0 );
+	const [ calendarDirty, setCalendarDirty ] = useState( false );
+	const [ requestedTabNavigation, setRequestedTabNavigation ] =
+		useState( null );
 	const [ terms, setTerms ] = useState( { fa: '', ar: '', en: '' } );
 	const [ schedule, setSchedule ] = useState( {
 		slot_duration_minutes: 30,
@@ -132,6 +140,7 @@ export const App = ( { initialTab = 'settings' } ) => {
 			setGridWarning( null );
 			setGridConfirmed( false );
 			setNotice( 'Global scheduling saved.' );
+			setCatalogVersion( ( value ) => value + 1 );
 			await load();
 		} catch ( saveError ) {
 			setError( saveError.message );
@@ -201,10 +210,23 @@ export const App = ( { initialTab = 'settings' } ) => {
 			setNotice(
 				'Timezone migration completed while preserving UTC instants.'
 			);
+			setCatalogVersion( ( value ) => value + 1 );
 			await load();
 		} catch ( migrationError ) {
 			setError( migrationError.message );
 		}
+	};
+
+	const handleTabClick = ( tabId ) => {
+		if ( tabId === activeTab ) {
+			return;
+		}
+		if ( activeTab === 'calendar' && calendarDirty ) {
+			setRequestedTabNavigation( tabId );
+			return;
+		}
+		setRequestedTabNavigation( null );
+		setActiveTab( tabId );
 	};
 
 	return createElement(
@@ -228,7 +250,7 @@ export const App = ( { initialTab = 'settings' } ) => {
 						className: `nav-tab ${
 							activeTab === tab.id ? 'nav-tab-active' : ''
 						}`,
-						onClick: () => setActiveTab( tab.id ),
+						onClick: () => handleTabClick( tab.id ),
 					},
 					tab.label
 				)
@@ -249,6 +271,24 @@ export const App = ( { initialTab = 'settings' } ) => {
 				{ role: 'tabpanel', 'aria-label': 'Services' },
 				createElement( ServicesManager, {
 					refreshToken: catalogVersion,
+				} )
+			),
+		activeTab === 'calendar' &&
+			createElement(
+				'div',
+				{ role: 'tabpanel', 'aria-label': 'Calendar' },
+				createElement( CalendarEditor, {
+					refreshToken: catalogVersion,
+					initialLocale: initialCalendarLocale,
+					requestedTabNavigation,
+					onConfirmTabNavigation: ( targetTab ) => {
+						setRequestedTabNavigation( null );
+						setCalendarDirty( false );
+						setActiveTab( targetTab );
+					},
+					onCancelTabNavigation: () =>
+						setRequestedTabNavigation( null ),
+					onDirtyChange: setCalendarDirty,
 				} )
 			),
 		activeTab === 'settings' &&
