@@ -21,6 +21,7 @@ use MahanClinic\Booking\Http\CapabilityGuard;
 use MahanClinic\Booking\Http\RouteRegistry;
 use MahanClinic\Booking\Logging\IncidentLogger;
 use MahanClinic\Booking\Logging\WpOptionIncidentStore;
+use MahanClinic\Booking\PublicApi\BookingShortcode;
 use MahanClinic\Booking\Support\AssetRegistry;
 use MahanClinic\Booking\Support\Database\Schema\SchemaIntrospector;
 use MahanClinic\Booking\Support\Database\TransactionRunner;
@@ -118,6 +119,13 @@ final class Plugin {
 	private AdminSettingsPage $admin_settings_page;
 
 	/**
+	 * Public [mahan_clinic_booking] shortcode renderer.
+	 *
+	 * @var BookingShortcode
+	 */
+	private BookingShortcode $booking_shortcode;
+
+	/**
 	 * Whether WordPress lifecycle activation/deactivation hooks have been attached.
 	 *
 	 * @var bool
@@ -164,6 +172,7 @@ final class Plugin {
 			$active_check
 		);
 		$this->admin_settings_page = new AdminSettingsPage( $this->capability_guard, $this->assets );
+		$this->booking_shortcode   = new BookingShortcode( $this->assets, $active_check );
 
 		$this->define_hooks();
 	}
@@ -283,6 +292,15 @@ final class Plugin {
 	}
 
 	/**
+	 * Returns the public [mahan_clinic_booking] shortcode handler.
+	 *
+	 * @return BookingShortcode
+	 */
+	public function booking_shortcode(): BookingShortcode {
+		return $this->booking_shortcode;
+	}
+
+	/**
 	 * Executes bounded commit-lease recovery and expiry cleanup on activation/reactivation before publishing routes/availability.
 	 *
 	 * Skips safely when $wpdb is unavailable or custom scheduling tables have not yet been installed.
@@ -355,6 +373,7 @@ final class Plugin {
 	 */
 	private function define_hooks(): void {
 		$this->hooks->add_action( 'init', [ $this, 'load_textdomain' ] );
+		$this->hooks->add_action( 'init', [ $this->booking_shortcode, 'register_shortcode' ] );
 		$this->hooks->add_action( 'rest_api_init', [ $this->routes, 'register_routes' ] );
 		$this->hooks->add_action( 'wp_enqueue_scripts', [ $this->assets, 'register_public_assets' ] );
 		$this->hooks->add_action( 'admin_enqueue_scripts', [ $this->assets, 'register_admin_assets' ] );

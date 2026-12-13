@@ -1,0 +1,295 @@
+.mc-public-booking-root,
+.mc-public-booking-unavailable {
+	background: #ffffff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	box-sizing: border-box;
+	color: #1d2327;
+	margin: 16px auto;
+	max-width: 760px;
+	padding: 18px;
+}
+
+.mc-public-booking-root *,
+.mc-public-booking-root *::before,
+.mc-public-booking-root *::after {
+	box-sizing: border-box;
+}
+
+.mc-public-header {
+	align-items: center;
+	border-bottom: 1px solid #e5e7eb;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	justify-content: space-between;
+	margin-bottom: 16px;
+	padding-bottom: 12px;
+}
+
+.mc-public-locale-switcher {
+	align-items: center;
+	display: flex;
+	gap: 8px;
+}
+
+.mc-public-steps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	list-style: none;
+	margin: 0 0 16px;
+	padding: 0;
+}
+
+.mc-public-step-item {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	color: #50575e;
+	font-size: 0.875rem;
+	padding: 4px 10px;
+}
+
+.mc-public-step-item.is-active {
+	background: #e9f3fd;
+	border-color: #2271b1;
+	color: #135e96;
+	font-weight: 600;
+}
+
+.mc-public-step-item.is-done {
+	background: #edfaef;
+	border-color: #00a32a;
+	color: #005c12;
+}
+
+.mc-public-error-summary {
+	background: #fcf0f1;
+	border: 1px solid #d63638;
+	border-radius: 6px;
+	color: #8a1f24;
+	margin-bottom: 16px;
+	padding: 12px 14px;
+}
+
+.mc-public-error-summary:focus,
+.mc-public-btn:focus-visible,
+.mc-public-slot:focus-visible,
+.mc-public-day-btn:focus-visible,
+.mc-public-input:focus-visible {
+	outline: 3px solid #2271b1;
+	outline-offset: 2px;
+}
+
+.mc-public-hold-banner {
+	align-items: center;
+	background: #fcf9e8;
+	border: 1px solid #dba617;
+	border-radius: 6px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	justify-content: space-between;
+	margin-bottom: 16px;
+	padding: 12px 14px;
+}
+
+.mc-public-hold-warning {
+	font-size: 0.85rem;
+	margin: 4px 0 0;
+}
+
+.mc-public-cards {
+	display: grid;
+	gap: 10px;
+	grid-template-columns: 1fr;
+}
+
+@media (min-width: 600px) {
+	.mc-public-cards {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+.mc-public-card-btn {
+	background: #ffffff;
+	border: 1px solid #c3c4c7;
+	border-radius: 6px;
+	cursor: pointer;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 12px;
+	text-align: start;
+	width: 100%;
+}
+
+.mc-public-card-btn:hover:not(:disabled) {
+	border-color: #2271b1;
+	background: #f0f6fc;
+}
+
+.mc-public-card-meta {
+	color: #50575e;
+	font-size: 0.85rem;
+}
+
+.mc-public-calendar-scroll {
+	overflow-x: auto;
+}
+
+.mc-public-calendar-table {
+	border-collapse: collapse;
+	margin-bottom: 14px;
+	width: 100%;
+}
+
+.mc-public-calendar-table th,
+.mc-public-calendar-table td {
+	border: 1px solid #e5e7eb;
+	padding: 4px;
+	text-align: center;
+}
+
+.mc-public-day-btn {
+	background: #ffffff;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	cursor: pointer;
+	padding: 6px 4px;
+	width: 100%;
+}
+
+.mc-public-day-btn.is-selected {
+	background: #2271b1;
+	color: #ffffff;
+	font-weight: 600;
+}
+
+.mc-public-day-btn.no-open:not(.is-selected) {
+	color: #646970;
+}
+
+.mc-public-slots-list {
+	display: grid;
+	gap: 8px;
+	grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+}
+
+.mc-public-slot {
+	border-radius: 4px;
+	font-size: 0.95rem;
+	padding: 8px 10px;
+}
+
+.mc-public-slot-selectable {
+	background: #edfaef;
+	border: 1px solid #00a32a;
+	color: #00450c;
+	cursor: pointer;
+}
+
+.mc-public-slot-selectable:hover:not(:disabled) {
+	background: #d7f5dc;
+}
+
+.mc-public-slot-disabled {
+	background: #f6f7f7;
+	border: 1px solid #c3c4c7;
+	color: #787c82;
+	cursor: not-allowed;
+	opacity: 0.75;
+}
+
+.mc-public-form-row {
+	margin-bottom: 12px;
+}
+
+.mc-public-form-row label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.mc-public-input {
+	border: 1px solid #8c8f94;
+	border-radius: 4px;
+	font-size: 1rem;
+	padding: 8px 10px;
+	width: 100%;
+}
+
+.mc-public-field-error {
+	color: #b32d2e;
+	font-size: 0.875rem;
+	margin-top: 4px;
+}
+
+.mc-public-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 16px;
+}
+
+.mc-public-btn {
+	border: 1px solid #2271b1;
+	border-radius: 4px;
+	cursor: pointer;
+	font-size: 0.95rem;
+	padding: 8px 16px;
+}
+
+.mc-public-btn-primary {
+	background: #2271b1;
+	color: #ffffff;
+}
+
+.mc-public-btn-secondary {
+	background: #ffffff;
+	color: #2271b1;
+}
+
+.mc-public-btn:disabled {
+	cursor: not-allowed;
+	opacity: 0.65;
+}
+
+.mc-public-terms-box {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	margin-bottom: 12px;
+	max-height: 200px;
+	overflow-y: auto;
+	padding: 10px 12px;
+	white-space: pre-wrap;
+}
+
+.mc-public-captcha-prompt {
+	background: #f0f6fc;
+	border: 1px solid #c5d9ed;
+	border-radius: 4px;
+	display: inline-block;
+	font-size: 1.1rem;
+	font-weight: 600;
+	margin: 6px 0 10px;
+	padding: 8px 14px;
+}
+
+.mc-public-outcome {
+	border-radius: 6px;
+	padding: 16px;
+}
+
+.mc-public-outcome-booked {
+	background: #edfaef;
+	border: 1px solid #00a32a;
+}
+
+.mc-public-outcome-lost,
+.mc-public-outcome-retry {
+	background: #fcf9e8;
+	border: 1px solid #dba617;
+}
