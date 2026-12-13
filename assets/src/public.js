@@ -135,10 +135,18 @@ export const BookingApp = ( {
 	const [ unavailableNotice, setUnavailableNotice ] = useState( '' );
 
 	const errorSummaryRef = useRef( null );
+	const submittingRef = useRef( false );
+	const mountedRef = useRef( true );
 	const copy = useMemo( () => getTranslations( locale ), [ locale ] );
 	const copyRef = useRef( copy );
 	copyRef.current = copy;
 	const dir = isRtlLocale( locale ) ? 'rtl' : 'ltr';
+
+	useEffect( () => {
+		return () => {
+			mountedRef.current = false;
+		};
+	}, [] );
 
 	const focusErrorSummary = useCallback( () => {
 		window.setTimeout( () => {
@@ -201,7 +209,10 @@ export const BookingApp = ( {
 			const left = expiresTs - Date.now();
 			if ( left <= 0 ) {
 				setRemainingMs( 0 );
-				handleExpiredHold();
+				// Wait for an in-flight POST /bookings commit instead of clobbering SUBMITTING prematurely.
+				if ( ! submittingRef.current ) {
+					handleExpiredHold();
+				}
 				return false;
 			}
 			setRemainingMs( left );
@@ -580,6 +591,7 @@ export const BookingApp = ( {
 
 	const handleFinalBookingSubmit = async () => {
 		if (
+			submittingRef.current ||
 			stepState === STEP_STATES.SUBMITTING ||
 			! activeHold ||
 			! selectedService ||
@@ -594,6 +606,8 @@ export const BookingApp = ( {
 			return;
 		}
 
+		submittingRef.current = true;
+		const holdSnapshot = activeHold;
 		clearErrors();
 		setStepState( STEP_STATES.SUBMITTING );
 
@@ -601,8 +615,8 @@ export const BookingApp = ( {
 			const res = await api.submitBooking( {
 				serviceId: selectedService.serviceId,
 				doctorId: selectedDoctor.doctorId,
-				slotId: activeHold.slotId,
-				holdId: activeHold.holdId,
+				slotId: holdSnapshot.slotId,
+				holdId: holdSnapshot.holdId,
 				locale,
 				customer: {
 					firstName: details.firstName.trim(),
@@ -622,16 +636,33 @@ export const BookingApp = ( {
 				termsAccepted,
 			} );
 
+			if ( ! mountedRef.current ) {
+				return;
+			}
+
 			clearPersistedHold( storageKey );
 			setActiveHold( null );
 			setRemainingMs( 0 );
 
-			if ( res.submission === 'booked_needs_review' ) {
+			if ( res?.submission === 'booked_needs_review' ) {
 				setStepState( STEP_STATES.BOOKED_NEEDS_REVIEW );
 				return;
 			}
-			setStepState( STEP_STATES.BOOKED );
+
+			if ( res?.submission === 'booked' ) {
+				setStepState( STEP_STATES.BOOKED );
+				return;
+			}
+
+			// Malformed or unconfirmed HTTP 200 payload must never claim booking success.
+			setCaptcha( null );
+			setCaptchaAnswer( '' );
+			setStepState( STEP_STATES.RETRY );
 		} catch ( err ) {
+			if ( ! mountedRef.current ) {
+				return;
+			}
+
 			if (
 				err.code === 'slot_unavailable' ||
 				err.code === 'hold_expired'
@@ -668,11 +699,27 @@ export const BookingApp = ( {
 				return;
 			}
 
+			if ( err.code === 'rate_limited' ) {
+				if ( Date.parse( holdSnapshot.expiresAt ) <= Date.now() ) {
+					clearPersistedHold( storageKey );
+					setActiveHold( null );
+					setRemainingMs( 0 );
+					setStepState( STEP_STATES.SLOT_LOST );
+					return;
+				}
+				setErrorBanner( err.message || '' );
+				setStepState( STEP_STATES.SUMMARY );
+				focusErrorSummary();
+				return;
+			}
+
 			if ( UNAVAILABLE_CODES.includes( err.code ) ) {
 				clearPersistedHold( storageKey );
 				setActiveHold( null );
 				setRemainingMs( 0 );
-				setUnavailableNotice( err.message || copy.unavailableDefault );
+				setUnavailableNotice(
+					err.message || copyRef.current.unavailableDefault
+				);
 				setStepState( STEP_STATES.UNAVAILABLE );
 				return;
 			}
@@ -683,6 +730,10 @@ export const BookingApp = ( {
 			setCaptcha( null );
 			setCaptchaAnswer( '' );
 			setStepState( STEP_STATES.RETRY );
+		} finally {
+			if ( mountedRef.current ) {
+				submittingRef.current = false;
+			}
 		}
 	};
 
