@@ -17,6 +17,7 @@ use MahanClinic\Booking\Support\Lifecycle\InstallCheckInterface;
 use MahanClinic\Booking\Support\Lifecycle\InstallationException;
 use MahanClinic\Booking\Support\Lifecycle\LifecycleManager;
 use MahanClinic\Booking\Support\Lifecycle\Uninstaller;
+use MahanClinic\Booking\Support\Maintenance\MaintenanceJobRegistry;
 use RuntimeException;
 use Yoast\PHPUnitPolyfills\TestCases\TestCase;
 
@@ -122,7 +123,16 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 
 		$this->assertSame( [], $plugin->routes()->get_routes() );
 		$this->assertSame(
-			[ 'init', 'rest_api_init', 'wp_enqueue_scripts', 'admin_enqueue_scripts', 'admin_menu' ],
+			[
+				'init',
+				'rest_api_init',
+				'wp_enqueue_scripts',
+				'admin_enqueue_scripts',
+				'admin_menu',
+				MaintenanceJobRegistry::HOOK_CLEANUP,
+				MaintenanceJobRegistry::HOOK_RECOVERY,
+				MaintenanceJobRegistry::HOOK_INCIDENT_PURGE,
+			],
 			$plugin->hooks()->hook_names()
 		);
 		$this->assertTrue( $plugin->hooks()->is_registered() );

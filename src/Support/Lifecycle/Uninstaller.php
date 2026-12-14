@@ -37,6 +37,7 @@ final class Uninstaller {
 		if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
 			wp_clear_scheduled_hook( 'mahan_clinic_booking_cleanup' );
 			wp_clear_scheduled_hook( 'mahan_clinic_booking_recovery' );
+			wp_clear_scheduled_hook( 'mahan_clinic_booking_incident_purge' );
 		}
 
 		if ( function_exists( 'do_action' ) ) {

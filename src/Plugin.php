@@ -14,12 +14,15 @@ use MahanClinic\Booking\Booking\Catalog\BookedTombstoneRepository;
 use MahanClinic\Booking\Booking\Scheduling\CalendarDraftRepository;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
 use MahanClinic\Booking\Booking\Slots\BookingCleanupAndRecoveryService;
+use MahanClinic\Booking\Booking\Slots\BookingCleanupMaintenanceJob;
+use MahanClinic\Booking\Booking\Slots\CommitRecoveryMaintenanceJob;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
 use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
 use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
 use MahanClinic\Booking\Http\CapabilityGuard;
 use MahanClinic\Booking\Http\RouteRegistry;
 use MahanClinic\Booking\Logging\IncidentLogger;
+use MahanClinic\Booking\Logging\IncidentPurgeMaintenanceJob;
 use MahanClinic\Booking\Logging\WpOptionIncidentStore;
 use MahanClinic\Booking\PublicApi\BookingShortcode;
 use MahanClinic\Booking\Support\AssetRegistry;
@@ -32,6 +35,10 @@ use MahanClinic\Booking\Support\Lifecycle\InstallCheckInterface;
 use MahanClinic\Booking\Support\Lifecycle\InstallationException;
 use MahanClinic\Booking\Support\Lifecycle\LifecycleManager;
 use MahanClinic\Booking\Support\Lifecycle\VersionedInstallChecker;
+use MahanClinic\Booking\Support\Maintenance\MaintenanceJobInterface;
+use MahanClinic\Booking\Support\Maintenance\MaintenanceJobRegistry;
+use MahanClinic\Booking\Support\Maintenance\MaintenanceOperationsService;
+use MahanClinic\Booking\Support\Maintenance\MaintenanceRunResult;
 use MahanClinic\Booking\Support\NonSecretConfig;
 use MahanClinic\Booking\Support\Time\TimezoneAuthority;
 use Throwable;
@@ -126,6 +133,34 @@ final class Plugin {
 	private BookingShortcode $booking_shortcode;
 
 	/**
+	 * Scheduled maintenance job registry.
+	 *
+	 * @var MaintenanceJobRegistry
+	 */
+	private MaintenanceJobRegistry $maintenance_registry;
+
+	/**
+	 * Scheduled/manual maintenance operations coordinator.
+	 *
+	 * @var MaintenanceOperationsService
+	 */
+	private MaintenanceOperationsService $maintenance_operations;
+
+	/**
+	 * Lazily created booking cleanup & recovery service.
+	 *
+	 * @var BookingCleanupAndRecoveryService|null
+	 */
+	private ?BookingCleanupAndRecoveryService $cleanup_recovery_service = null;
+
+	/**
+	 * Lazily created redacted incident logger.
+	 *
+	 * @var IncidentLogger|null
+	 */
+	private ?IncidentLogger $runtime_incident_logger = null;
+
+	/**
 	 * Whether WordPress lifecycle activation/deactivation hooks have been attached.
 	 *
 	 * @var bool
@@ -157,12 +192,24 @@ final class Plugin {
 		$recovery_callback      = $reactivation_handler ?? function (): void {
 			$this->run_default_reactivation_recovery();
 		};
-		$this->lifecycle        = new LifecycleManager( $checker, $this->hooks, $recovery_callback );
 		$this->capability_guard = new CapabilityGuard();
 
+		$active_check = null;
 		$active_check = function (): bool {
 			return $this->lifecycle->is_active();
 		};
+
+		$runtime_incident_logger = function (): ?IncidentLogger {
+			return $this->resolve_runtime_incident_logger();
+		};
+
+		$this->maintenance_registry   = $this->build_maintenance_registry( $active_check, $runtime_incident_logger );
+		$this->maintenance_operations = new MaintenanceOperationsService(
+			$this->maintenance_registry,
+			$this->capability_guard,
+			$this->resolve_runtime_incident_logger()
+		);
+		$this->lifecycle              = new LifecycleManager( $checker, $this->hooks, $recovery_callback, $this->maintenance_registry );
 
 		$this->routes              = new RouteRegistry( $this->capability_guard, $active_check );
 		$this->assets              = new AssetRegistry(
@@ -301,6 +348,24 @@ final class Plugin {
 	}
 
 	/**
+	 * Returns the scheduled maintenance job registry.
+	 *
+	 * @return MaintenanceJobRegistry
+	 */
+	public function maintenance_registry(): MaintenanceJobRegistry {
+		return $this->maintenance_registry;
+	}
+
+	/**
+	 * Returns the operational maintenance service for safe manual trigger and diagnostics.
+	 *
+	 * @return MaintenanceOperationsService
+	 */
+	public function maintenance_operations(): MaintenanceOperationsService {
+		return $this->maintenance_operations;
+	}
+
+	/**
 	 * Executes bounded commit-lease recovery and expiry cleanup on activation/reactivation before publishing routes/availability.
 	 *
 	 * Skips safely when $wpdb is unavailable or custom scheduling tables have not yet been installed.
@@ -379,6 +444,234 @@ final class Plugin {
 		$this->hooks->add_action( 'admin_enqueue_scripts', [ $this->assets, 'register_admin_assets' ] );
 		$this->hooks->add_action( 'admin_menu', [ $this->admin_settings_page, 'register_menu' ] );
 		$this->hooks->add_action( 'admin_enqueue_scripts', [ $this->admin_settings_page, 'enqueue_assets' ] );
+		$this->maintenance_operations->register_cron_hooks( $this->hooks );
+	}
+
+	/**
+	 * Builds MaintenanceJobRegistry with lazy wrappers executing zero DB queries on ordinary requests.
+	 *
+	 * @param callable $active_check            Lifecycle active check.
+	 * @param callable $runtime_incident_logger Lazy incident logger resolver.
+	 * @return MaintenanceJobRegistry
+	 */
+	private function build_maintenance_registry( callable $active_check, callable $runtime_incident_logger ): MaintenanceJobRegistry {
+		$registry = new MaintenanceJobRegistry( $active_check, $runtime_incident_logger() );
+
+		$resolve_service = function (): BookingCleanupAndRecoveryService {
+			return $this->resolve_cleanup_recovery_service();
+		};
+
+		$registry->register_job(
+			new class( $resolve_service ) implements MaintenanceJobInterface {
+				/**
+				 * Lazy service resolver.
+				 *
+				 * @var callable
+				 */
+				private $resolver;
+
+				/**
+				 * Constructor.
+				 *
+				 * @param callable $resolver Returns BookingCleanupAndRecoveryService.
+				 */
+				public function __construct( callable $resolver ) {
+					$this->resolver = $resolver;
+				}
+
+				/**
+				 * Returns hook name.
+				 *
+				 * @return string
+				 */
+				public function hook_name(): string {
+					return MaintenanceJobRegistry::HOOK_CLEANUP;
+				}
+
+				/**
+				 * Returns cron schedule key.
+				 *
+				 * @return string
+				 */
+				public function schedule_name(): string {
+					return 'mc_five_minutes';
+				}
+
+				/**
+				 * Returns interval seconds.
+				 *
+				 * @return int
+				 */
+				public function interval_seconds(): int {
+					return 300;
+				}
+
+				/**
+				 * Returns schedule display name.
+				 *
+				 * @return string
+				 */
+				public function schedule_display_name(): string {
+					return 'Every 5 Minutes';
+				}
+
+				/**
+				 * Returns bounded batch limit.
+				 *
+				 * @return int
+				 */
+				public function batch_limit(): int {
+					return MaintenanceJobRegistry::DEFAULT_BATCH_LIMIT;
+				}
+
+				/**
+				 * Executes bounded cleanup pass.
+				 *
+				 * @param int $batch_limit Batch limit.
+				 * @return MaintenanceRunResult
+				 */
+				public function run( int $batch_limit ): MaintenanceRunResult {
+					$job = new BookingCleanupMaintenanceJob( ( $this->resolver )(), $this->batch_limit() );
+
+					return $job->run( $batch_limit );
+				}
+			}
+		);
+
+		$registry->register_job(
+			new class( $resolve_service ) implements MaintenanceJobInterface {
+				/**
+				 * Lazy service resolver.
+				 *
+				 * @var callable
+				 */
+				private $resolver;
+
+				/**
+				 * Constructor.
+				 *
+				 * @param callable $resolver Returns BookingCleanupAndRecoveryService.
+				 */
+				public function __construct( callable $resolver ) {
+					$this->resolver = $resolver;
+				}
+
+				/**
+				 * Returns hook name.
+				 *
+				 * @return string
+				 */
+				public function hook_name(): string {
+					return MaintenanceJobRegistry::HOOK_RECOVERY;
+				}
+
+				/**
+				 * Returns cron schedule key.
+				 *
+				 * @return string
+				 */
+				public function schedule_name(): string {
+					return 'mc_two_minutes';
+				}
+
+				/**
+				 * Returns interval seconds.
+				 *
+				 * @return int
+				 */
+				public function interval_seconds(): int {
+					return 120;
+				}
+
+				/**
+				 * Returns schedule display name.
+				 *
+				 * @return string
+				 */
+				public function schedule_display_name(): string {
+					return 'Every 2 Minutes';
+				}
+
+				/**
+				 * Returns bounded batch limit.
+				 *
+				 * @return int
+				 */
+				public function batch_limit(): int {
+					return MaintenanceJobRegistry::DEFAULT_BATCH_LIMIT;
+				}
+
+				/**
+				 * Executes bounded commit recovery pass.
+				 *
+				 * @param int $batch_limit Batch limit.
+				 * @return MaintenanceRunResult
+				 */
+				public function run( int $batch_limit ): MaintenanceRunResult {
+					$job = new CommitRecoveryMaintenanceJob( ( $this->resolver )(), $this->batch_limit() );
+
+					return $job->run( $batch_limit );
+				}
+			}
+		);
+
+		$incident_logger = $runtime_incident_logger();
+		if ( null !== $incident_logger ) {
+			$registry->register_job( new IncidentPurgeMaintenanceJob( $incident_logger ) );
+		}
+
+		return $registry;
+	}
+
+	/**
+	 * Lazily instantiates BookingCleanupAndRecoveryService from active global $wpdb when cron/recovery runs.
+	 *
+	 * @return BookingCleanupAndRecoveryService
+	 * @throws InstallationException When $wpdb is unavailable.
+	 */
+	private function resolve_cleanup_recovery_service(): BookingCleanupAndRecoveryService {
+		if ( null !== $this->cleanup_recovery_service ) {
+			return $this->cleanup_recovery_service;
+		}
+
+		if ( ! isset( $GLOBALS['wpdb'] ) || ! is_object( $GLOBALS['wpdb'] ) ) {
+			throw new InstallationException( 'WordPress database connection is unavailable for booking maintenance.' );
+		}
+
+		$conn      = new WpdbDatabaseConnection( $GLOBALS['wpdb'] );
+		$config    = new NonSecretConfig();
+		$utc_guard = new UtcSessionGuard();
+
+		$this->cleanup_recovery_service = new BookingCleanupAndRecoveryService(
+			$conn,
+			new TransactionRunner( $conn, $utc_guard ),
+			new DoctorSlotRepository( $conn, $config, $utc_guard ),
+			new SlotHoldRepository( $conn, $config, $utc_guard ),
+			new HoldContextRepository( $conn, $config, $utc_guard ),
+			new CalendarDraftRepository( $conn, $config, $utc_guard ),
+			new BookedTombstoneRepository( $conn, $config, $utc_guard ),
+			new SchedulingSettingsRepository( $conn, $config, $utc_guard ),
+			new TimezoneAuthority( $config ),
+			$this->resolve_runtime_incident_logger(),
+			$utc_guard
+		);
+
+		return $this->cleanup_recovery_service;
+	}
+
+	/**
+	 * Resolves WordPress-option-backed IncidentLogger cleanly without reading options during construction.
+	 *
+	 * @return IncidentLogger
+	 */
+	private function resolve_runtime_incident_logger(): IncidentLogger {
+		if ( null !== $this->runtime_incident_logger ) {
+			return $this->runtime_incident_logger;
+		}
+
+		$this->runtime_incident_logger = new IncidentLogger( new WpOptionIncidentStore() );
+
+		return $this->runtime_incident_logger;
 	}
 
 	/**

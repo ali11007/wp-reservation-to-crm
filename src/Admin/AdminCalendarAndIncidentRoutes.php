@@ -11,6 +11,7 @@ namespace MahanClinic\Booking\Admin;
 
 use MahanClinic\Booking\Admin\Controller\AdminCalendarController;
 use MahanClinic\Booking\Admin\Controller\AdminCalendarDraftsController;
+use MahanClinic\Booking\Admin\Controller\AdminMaintenanceController;
 use MahanClinic\Booking\Admin\Controller\AdminNeedsReviewController;
 use MahanClinic\Booking\Http\RequestSecurityMiddleware;
 use MahanClinic\Booking\Http\RouteRegistry;
@@ -57,23 +58,33 @@ final class AdminCalendarAndIncidentRoutes {
 	private AdminNeedsReviewController $incidents;
 
 	/**
+	 * Optional scheduled/manual maintenance operations controller (IMP-039).
+	 *
+	 * @var AdminMaintenanceController|null
+	 */
+	private ?AdminMaintenanceController $maintenance;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param RequestSecurityMiddleware     $security  HTTP security middleware.
-	 * @param AdminCalendarController       $calendars Calendar load/save controller.
-	 * @param AdminCalendarDraftsController $drafts    Draft lifecycle controller.
-	 * @param AdminNeedsReviewController    $incidents Needs-review incident controller.
+	 * @param RequestSecurityMiddleware       $security    HTTP security middleware.
+	 * @param AdminCalendarController         $calendars   Calendar load/save controller.
+	 * @param AdminCalendarDraftsController   $drafts      Draft lifecycle controller.
+	 * @param AdminNeedsReviewController      $incidents   Needs-review incident controller.
+	 * @param AdminMaintenanceController|null $maintenance Optional maintenance controller (IMP-039).
 	 */
 	public function __construct(
 		RequestSecurityMiddleware $security,
 		AdminCalendarController $calendars,
 		AdminCalendarDraftsController $drafts,
-		AdminNeedsReviewController $incidents
+		AdminNeedsReviewController $incidents,
+		?AdminMaintenanceController $maintenance = null
 	) {
-		$this->security  = $security;
-		$this->calendars = $calendars;
-		$this->drafts    = $drafts;
-		$this->incidents = $incidents;
+		$this->security    = $security;
+		$this->calendars   = $calendars;
+		$this->drafts      = $drafts;
+		$this->incidents   = $incidents;
+		$this->maintenance = $maintenance;
 	}
 
 	/**
@@ -107,5 +118,10 @@ final class AdminCalendarAndIncidentRoutes {
 		$routes->add_admin_route( '/admin/incidents/needs-review', 'GET', $this->incidents->list_slots_handler(), $read_permission );
 		$routes->add_admin_route( '/admin/incidents/needs-review/diagnostics', 'GET', $this->incidents->get_diagnostics_handler(), $read_permission );
 		$routes->add_admin_route( '/admin/incidents/needs-review/' . $slot_id_path . '/finalize', 'POST', $this->incidents->finalize_slot_handler(), $mutation_permission );
+
+		if ( null !== $this->maintenance ) {
+			$routes->add_admin_route( '/admin/maintenance/diagnostics', 'GET', $this->maintenance->get_diagnostics_handler(), $read_permission );
+			$routes->add_admin_route( '/admin/maintenance/run', 'POST', $this->maintenance->trigger_manual_handler(), $mutation_permission );
+		}
 	}
 }
