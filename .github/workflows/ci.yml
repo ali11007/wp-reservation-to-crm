@@ -53,7 +53,7 @@ jobs:
 
       - name: Build assets when entry points exist
         run: |
-          if [ -f assets/src/index.js ] || [ -f assets/src/index.tsx ]; then
+          if [ -f assets/src/admin.js ] || [ -f assets/src/public.js ] || [ -f assets/src/index.js ] || [ -f assets/src/index.tsx ]; then
             npm run build
           fi
 
