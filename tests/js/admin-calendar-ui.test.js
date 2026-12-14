@@ -619,11 +619,15 @@ describe( 'IMP-034 calendar editor UI, C1-D5 lifecycle, localization/RTL, and ne
 		await changeSelectValue( localeSelect, 'ar' );
 		expect( workspace.getAttribute( 'dir' ) ).toBe( 'rtl' );
 		expect( workspace.getAttribute( 'lang' ) ).toBe( 'ar' );
+		expect( container.textContent ).toContain( 'الاثنين' );
 		expect( container.textContent ).toContain( '2030-06-02' );
 
 		await changeSelectValue( localeSelect, 'en' );
 		expect( workspace.getAttribute( 'dir' ) ).toBe( 'ltr' );
 		expect( workspace.getAttribute( 'lang' ) ).toBe( 'en' );
+		expect( container.textContent ).toContain( 'Mon' );
+		expect( container.textContent ).toContain( '2030-06-02' );
+		expect( container.textContent ).toContain( '09:30 · Active hold' );
 
 		// Distinct visual state classes & protected terminal/locked controls.
 		expect(

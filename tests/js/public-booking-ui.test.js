@@ -553,6 +553,37 @@ describe( 'Public Guided Booking UI (IMP-037)', () => {
 			container.querySelectorAll( '.mc-public-calendar-table th' )
 		).map( ( th ) => th.textContent );
 		expect( arHeaders[ 0 ] ).toBe( 'الاثنين' );
+
+		// Switch to English (LTR Gregorian Monday-first and ASCII 24h times).
+		await act( async () => {
+			const select = container.querySelector(
+				'#mc-public-locale-select'
+			);
+			const desc = Object.getOwnPropertyDescriptor(
+				window.HTMLSelectElement.prototype,
+				'value'
+			);
+			desc.set.call( select, 'en' );
+			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		} );
+		await flushPromises();
+
+		expect( wrapper.getAttribute( 'dir' ) ).toBe( 'ltr' );
+		const enHeaders = Array.from(
+			container.querySelectorAll( '.mc-public-calendar-table th' )
+		).map( ( th ) => th.textContent );
+		expect( enHeaders ).toEqual( [
+			'Mon',
+			'Tue',
+			'Wed',
+			'Thu',
+			'Fri',
+			'Sat',
+			'Sun',
+		] );
+		expect(
+			container.querySelector( '.mc-public-slot-selectable' ).textContent
+		).toBe( '10:00' );
 	} );
 
 	test( 'booked_needs_review, slot_lost, and retry outcomes render safely', async () => {
