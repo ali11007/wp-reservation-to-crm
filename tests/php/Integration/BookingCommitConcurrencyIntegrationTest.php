@@ -19,6 +19,7 @@ use MahanClinic\Booking\Booking\Scheduling\GridConfiguration;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingMaintenanceStore;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
 use MahanClinic\Booking\Booking\Slots\BookingCommitException;
+use MahanClinic\Booking\Booking\Slots\BookingCommitLease;
 use MahanClinic\Booking\Booking\Slots\BookingCommitOutcome;
 use MahanClinic\Booking\Booking\Slots\BookingCommitService;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
@@ -49,6 +50,7 @@ use MahanClinic\Booking\Support\Uuid;
 use MahanClinic\Booking\Tests\Support\DatabaseTestConnectionFactory;
 use mysqli;
 use mysqli_sql_exception;
+use RuntimeException;
 use Yoast\PHPUnitPolyfills\TestCases\TestCase;
 
 /**
@@ -197,28 +199,52 @@ final class BookingCommitConcurrencyIntegrationTest extends TestCase {
 		$hold_svc_b   = $this->create_hold_service( $this->conn_b );
 		$commit_svc_a = $this->create_commit_service( $this->conn_a );
 
-		$hold  = $hold_svc_a->acquire_hold( $slot_uuid, $doc_uuid, $ctx_a, null, $svc_uuid, 1 );
-		$lease = null;
+		$hold = $hold_svc_a->acquire_hold( $slot_uuid, $doc_uuid, $ctx_a, null, $svc_uuid, 1 );
+		$task = [
+			'wp_timezone'                  => 'Asia/Tehran',
+			'table_prefix'                 => self::TEST_PREFIX,
+			'master_key'                   => self::TEST_MASTER_KEY,
+			'context_hash_hex'             => $ctx_a->context_hash_hex(),
+			'slot_uuid'                    => $slot_uuid,
+			'doctor_uuid'                  => $doc_uuid,
+			'service_uuid'                 => $svc_uuid,
+			'hold_token'                   => $hold->hold_token(),
+			'expected_scheduling_revision' => 1,
+		];
 
-		$commit_svc_b = $this->create_commit_service(
-			$this->conn_b,
-			static function () use ( &$lease, $commit_svc_a, $slot_uuid, $doc_uuid, $svc_uuid, $ctx_a, $hold ): void {
-				// Independent conn_a runs inside conn_b's before_slot_lock_hook; conn_b blocks on DoctorSlot or fails on stale hold after A commits.
-				$lease = $commit_svc_a->start_commit_lease( $slot_uuid, $doc_uuid, $svc_uuid, $ctx_a, $hold->hold_token(), 1 );
+		$outcomes   = $this->run_two_commit_workers( $task, $task );
+		$winner     = null;
+		$loser_errs = [];
+		foreach ( $outcomes as $outcome ) {
+			if ( 'ok' === $outcome['status'] ) {
+				$winner = $outcome;
+			} elseif ( 'commit_error' === $outcome['status'] ) {
+				$loser_errs[] = $outcome['code'];
+			} else {
+				$this->fail( 'Unexpected worker failure: ' . json_encode( $outcome ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- Diagnostic test failure output.
 			}
-		);
-
-		try {
-			$commit_svc_b->start_commit_lease( $slot_uuid, $doc_uuid, $svc_uuid, $ctx_a, $hold->hold_token(), 1 );
-			$this->fail( 'Expected second concurrent submit B to fail without starting a second commit lease.' );
-		} catch ( BookingCommitException $exception ) {
-			$this->assertContains(
-				$exception->error_code(),
-				[ BookingCommitException::CODE_SLOT_UNAVAILABLE, BookingCommitException::CODE_HOLD_EXPIRED ]
-			);
 		}
 
-		$this->assertNotNull( $lease );
+		$this->assertNotNull( $winner );
+		$this->assertCount( 1, $loser_errs );
+		$this->assertContains(
+			$loser_errs[0],
+			[ BookingCommitException::CODE_SLOT_UNAVAILABLE, BookingCommitException::CODE_HOLD_EXPIRED ]
+		);
+
+		$lease = new BookingCommitLease(
+			(string) hex2bin( (string) $winner['slot_id_hex'] ),
+			(string) $winner['doctor_id'],
+			(string) $winner['service_id'],
+			(string) $winner['local_date'],
+			(string) $winner['local_start_time'],
+			(string) $winner['site_timezone'],
+			InstantCodec::parse_db_utc( (string) $winner['starts_at_utc'] ),
+			InstantCodec::parse_db_utc( (string) $winner['ends_at_utc'] ),
+			(string) $winner['commit_token'],
+			InstantCodec::parse_db_utc( (string) $winner['commit_started_at'] ),
+			InstantCodec::parse_db_utc( (string) $winner['commit_expires_at'] )
+		);
 
 		// Definite failure release returns slot to available for Visitor B.
 		$released = $commit_svc_a->release_commit_on_failure( $lease );
@@ -226,6 +252,64 @@ final class BookingCommitConcurrencyIntegrationTest extends TestCase {
 
 		$reheld = $hold_svc_b->acquire_hold( $slot_uuid, $doc_uuid, $ctx_b, null, $svc_uuid, 1 );
 		$this->assertSame( $slot_uuid, $reheld->slot_id() );
+	}
+
+	/**
+	 * Spawns two independent CommitConcurrencyWorker CLI processes against two connections to test duplicate concurrent commit.
+	 *
+	 * @param array<string, mixed> $task_a First worker JSON payload.
+	 * @param array<string, mixed> $task_b Second worker JSON payload.
+	 * @return array<int, array<string, mixed>>
+	 * @throws RuntimeException When workers fail to start or emit JSON.
+	 */
+	private function run_two_commit_workers( array $task_a, array $task_b ): array {
+		// phpcs:disable WordPress.PHP.DiscouragedPHPFunctions.system_calls_proc_open, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- Spawns isolated CLI workers for real InnoDB two-connection barrier testing.
+		$worker_script = dirname( __DIR__ ) . '/Support/CommitConcurrencyWorker.php';
+		$descriptors   = [
+			0 => [ 'pipe', 'r' ],
+			1 => [ 'pipe', 'w' ],
+			2 => [ 'pipe', 'w' ],
+		];
+
+		$proc_a = proc_open( [ PHP_BINARY, $worker_script ], $descriptors, $pipes_a );
+		$proc_b = proc_open( [ PHP_BINARY, $worker_script ], $descriptors, $pipes_b );
+		if ( ! is_resource( $proc_a ) || ! is_resource( $proc_b ) ) {
+			throw new RuntimeException( 'Failed to spawn commit concurrency test workers.' );
+		}
+
+		fwrite( $pipes_a[0], json_encode( $task_a ) . "\n" );
+		fflush( $pipes_a[0] );
+		$ready_a = fgets( $pipes_a[1] );
+		$this->assertSame( "READY\n", $ready_a );
+
+		fwrite( $pipes_b[0], json_encode( $task_b ) . "\n" );
+		fflush( $pipes_b[0] );
+
+		fwrite( $pipes_a[0], "GO\n" );
+		fflush( $pipes_a[0] );
+		fwrite( $pipes_b[0], "GO\n" );
+		fflush( $pipes_b[0] );
+
+		$out_a = fgets( $pipes_a[1] );
+		$line1 = fgets( $pipes_b[1] );
+		$out_b = "READY\n" === $line1 ? fgets( $pipes_b[1] ) : $line1;
+
+		fclose( $pipes_a[0] );
+		fclose( $pipes_a[1] );
+		fclose( $pipes_a[2] );
+		fclose( $pipes_b[0] );
+		fclose( $pipes_b[1] );
+		fclose( $pipes_b[2] );
+		proc_close( $proc_a );
+		proc_close( $proc_b );
+		// phpcs:enable WordPress.PHP.DiscouragedPHPFunctions.system_calls_proc_open, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose, WordPress.WP.AlternativeFunctions.json_encode_json_encode
+
+		$decoded_a = json_decode( trim( (string) $out_a ), true );
+		$decoded_b = json_decode( trim( (string) $out_b ), true );
+		$this->assertIsArray( $decoded_a );
+		$this->assertIsArray( $decoded_b );
+
+		return [ $decoded_a, $decoded_b ];
 	}
 
 	/**
@@ -286,7 +370,7 @@ final class BookingCommitConcurrencyIntegrationTest extends TestCase {
 
 				$registry = new ApprovedFixedFieldRegistry();
 				foreach ( $registry->fixed_definitions() as $definition ) {
-					$map_repo->upsert(
+					$map_repo->upsert_map(
 						$definition->local_key(),
 						$definition->didar_key(),
 						$definition->expected_type(),

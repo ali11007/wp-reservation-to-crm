@@ -369,6 +369,12 @@ final class CleanupAndRecoveryConcurrencyIntegrationTest extends TestCase {
 		$slot_repo->create_configured_slot( $past_utc_future_local, $doctor_id, '2099-01-01', '09:00:00', $past_start, $past_end, SlotState::AVAILABLE, true );
 		$slot_repo->create_configured_slot( $future_utc_past_local, $doctor_id, '2000-01-01', '09:00:00', $fut_start, $fut_end, SlotState::AVAILABLE, true );
 
+		// Transition past & future slots to booked so tombstones satisfy terminal-state invariant on real DB.
+		$slots_table = self::TEST_PREFIX . 'mc_doctor_slots';
+		$past_hex    = bin2hex( $past_utc_future_local );
+		$fut_hex     = bin2hex( $future_utc_past_local );
+		$this->conn_a->query( "UPDATE `{$slots_table}` SET `state` = 'booked', `enabled` = 0 WHERE `slot_id` IN (UNHEX('{$past_hex}'), UNHEX('{$fut_hex}'))" );
+
 		// Seed orphan context.
 		$orphan_hash = Crypto::hash_token( 'it-orphan-ctx' );
 		$ctx_repo->ensure_and_lock_context( $orphan_hash );
@@ -390,13 +396,6 @@ final class CleanupAndRecoveryConcurrencyIntegrationTest extends TestCase {
 				}
 			}
 		);
-
-		$tomb_table = self::TEST_PREFIX . 'mc_booked_tombstones';
-		$this->conn_a->query( "UPDATE `{$tomb_table}` SET `terminal_state` = 'booked'" );
-		// Force future slot to booked before cleanup.
-		$slots_table = self::TEST_PREFIX . 'mc_doctor_slots';
-		$fut_hex     = bin2hex( $future_utc_past_local );
-		$this->conn_a->query( "UPDATE `{$slots_table}` SET `state` = 'booked' WHERE `slot_id` = UNHEX('{$fut_hex}')" );
 
 		$cleanup_b = $this->create_cleanup_service( $this->conn_b );
 		$run1      = $cleanup_b->run_cleanup_batch( 100 );
@@ -474,7 +473,7 @@ final class CleanupAndRecoveryConcurrencyIntegrationTest extends TestCase {
 
 				$registry = new ApprovedFixedFieldRegistry();
 				foreach ( $registry->fixed_definitions() as $definition ) {
-					$map_repo->upsert(
+					$map_repo->upsert_map(
 						$definition->local_key(),
 						$definition->didar_key(),
 						$definition->expected_type(),

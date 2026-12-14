@@ -119,6 +119,13 @@ final class DoctorCalendarService {
 	private CalendarDraftRepository $drafts;
 
 	/**
+	 * Optional concurrency-barrier hook invoked inside a save transaction before locking settings/revisions.
+	 *
+	 * @var callable|null
+	 */
+	private $before_lock_hook;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param QueryableDatabaseConnectionInterface $connection               Active connection.
@@ -133,6 +140,7 @@ final class DoctorCalendarService {
 	 * @param callable|null                        $current_user_id_provider Optional current WP user ID provider.
 	 * @param callable|null                        $utc_now_provider         Optional UTC now DateTimeImmutable provider.
 	 * @param CalendarDraftRepository|null         $drafts                   Optional draft repository.
+	 * @param callable|null                        $before_lock_hook         Optional pre-lock barrier hook for integration tests.
 	 */
 	public function __construct(
 		QueryableDatabaseConnectionInterface $connection,
@@ -146,7 +154,8 @@ final class DoctorCalendarService {
 		TimezoneAuthority $timezone_authority,
 		?callable $current_user_id_provider = null,
 		?callable $utc_now_provider = null,
-		?CalendarDraftRepository $drafts = null
+		?CalendarDraftRepository $drafts = null,
+		?callable $before_lock_hook = null
 	) {
 		$this->connection               = $connection;
 		$this->doctors                  = $doctors;
@@ -160,6 +169,7 @@ final class DoctorCalendarService {
 		$this->current_user_id_provider = $current_user_id_provider;
 		$this->utc_now_provider         = $utc_now_provider;
 		$this->drafts                   = $drafts ?? new CalendarDraftRepository( $connection );
+		$this->before_lock_hook         = $before_lock_hook;
 	}
 
 	/**
@@ -395,6 +405,10 @@ final class DoctorCalendarService {
 		?string $tab_nonce_hash,
 		bool $require_existing_draft
 	): DoctorCalendarSaveResult {
+		if ( is_callable( $this->before_lock_hook ) ) {
+			call_user_func( $this->before_lock_hook, $doctor_binary, $base_revision, $base_scheduling_revision );
+		}
+
 		// 1. Lock global scheduling settings first.
 		$settings = $this->settings->lock_for_update();
 		if ( null === $settings ) {

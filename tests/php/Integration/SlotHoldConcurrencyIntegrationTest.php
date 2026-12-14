@@ -415,13 +415,17 @@ final class SlotHoldConcurrencyIntegrationTest extends TestCase {
 		$this->assertSame( $slot_t, $holds_h6[0]['slot_id'] );
 		$this->assertTrue( Crypto::verify_token_hash( $hold_a2->hold_token(), (string) $holds_h6[0]['hold_token_hash'] ) );
 
-		// H7: Admin disables T via DoctorCalendarService::save_calendar -> hold deleted and T unavailable.
+		// H7: Admin disables T via DoctorCalendarService::save_calendar while keeping S enabled -> T hold deleted and S remains available.
+		$slot_repo_a = new DoctorSlotRepository( new MysqliDatabaseConnection( $this->conn_a ), $config );
+		$slot_s_row  = $slot_repo_a->find_by_id( $slot_s );
+		$this->assertNotNull( $slot_s_row );
+
 		$cal = $admin_domain->doctor_calendar()->load_calendar( $doc_id );
 		$admin_domain->doctor_calendar()->save_calendar(
 			$doc_id,
 			[
 				[
-					'local_date' => (string) $cal->slots()[0]->local_date(),
+					'local_date' => $slot_s_row->local_date(),
 					'local_time' => '09:00',
 					'enabled'    => true,
 				],
@@ -577,7 +581,7 @@ final class SlotHoldConcurrencyIntegrationTest extends TestCase {
 
 				$registry = new ApprovedFixedFieldRegistry();
 				foreach ( $registry->fixed_definitions() as $definition ) {
-					$map_repo->upsert(
+					$map_repo->upsert_map(
 						$definition->local_key(),
 						$definition->didar_key(),
 						$definition->expected_type(),
