@@ -86,6 +86,7 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 		$runtime_services = $isolated_plugin->runtime_services();
 		$this->assertSame( $runtime_services, $isolated_plugin->runtime_services() );
 		$this->assertSame( $queries_before, $wpdb->num_queries, 'Lazy runtime service composition must not perform database queries.' );
+		$isolated_plugin->hooks()->unregister();
 
 		$plugin = mahan_clinic_booking_plugin();
 		$plugin->register();
@@ -102,15 +103,12 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 		try {
 			// Measure only plugin route registration inside rest_api_init so WordPress core's initial REST route queries are excluded.
 			$plugin_rest_queries = 0;
-			$isolated_routes_cb  = [ $isolated_plugin->routes(), 'register_routes' ];
 			$plugin_routes_cb    = [ $plugin->routes(), 'register_routes' ];
 
-			remove_action( 'rest_api_init', $isolated_routes_cb );
 			remove_action( 'rest_api_init', $plugin_routes_cb );
 
-			$measured_plugin_rest_cb = static function () use ( $isolated_plugin, $plugin, $wpdb, &$plugin_rest_queries ): void {
+			$measured_plugin_rest_cb = static function () use ( $plugin, $wpdb, &$plugin_rest_queries ): void {
 				$queries_before_plugin_rest = $wpdb->num_queries;
-				$isolated_plugin->routes()->register_routes();
 				$plugin->routes()->register_routes();
 				$plugin_rest_queries = $wpdb->num_queries - $queries_before_plugin_rest;
 			};
