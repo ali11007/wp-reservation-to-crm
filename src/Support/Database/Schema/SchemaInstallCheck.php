@@ -11,6 +11,7 @@ namespace MahanClinic\Booking\Support\Database\Schema;
 
 use MahanClinic\Booking\Support\Lifecycle\InstallCheckInterface;
 use MahanClinic\Booking\Support\Lifecycle\InstallationException;
+use Throwable;
 
 /**
  * Wraps SchemaMigrator so VersionedInstallChecker / activation fails safely with InstallationException on DB errors.
@@ -55,6 +56,14 @@ final class SchemaInstallCheck implements InstallCheckInterface {
 			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal exception chaining.
 			throw new InstallationException(
 				$exception->getMessage(),
+				0,
+				$exception
+			);
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		} catch ( Throwable $exception ) {
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Static safe message; escaped at WP boundary.
+			throw new InstallationException(
+				'Schema installation failed due to a database error.',
 				0,
 				$exception
 			);

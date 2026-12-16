@@ -19,6 +19,8 @@ use MahanClinic\Booking\Booking\Slots\CommitRecoveryMaintenanceJob;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
 use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
 use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
+use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapRepository;
+use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapService;
 use MahanClinic\Booking\Http\CapabilityGuard;
 use MahanClinic\Booking\Http\RouteRegistry;
 use MahanClinic\Booking\Logging\IncidentLogger;
@@ -26,7 +28,9 @@ use MahanClinic\Booking\Logging\IncidentPurgeMaintenanceJob;
 use MahanClinic\Booking\Logging\WpOptionIncidentStore;
 use MahanClinic\Booking\PublicApi\BookingShortcode;
 use MahanClinic\Booking\Support\AssetRegistry;
+use MahanClinic\Booking\Support\Database\Schema\SchemaInstallCheck;
 use MahanClinic\Booking\Support\Database\Schema\SchemaIntrospector;
+use MahanClinic\Booking\Support\Database\Schema\SchemaMigrator;
 use MahanClinic\Booking\Support\Database\TransactionRunner;
 use MahanClinic\Booking\Support\Database\UtcSessionGuard;
 use MahanClinic\Booking\Support\Database\WpdbDatabaseConnection;
@@ -188,11 +192,16 @@ final class Plugin {
 			: ( function_exists( 'plugin_dir_url' ) ? rtrim( plugin_dir_url( $plugin_file ), '/' ) : '' );
 
 		$this->hooks            = new HookRegistry();
-		$checker                = $install_checker ?? new VersionedInstallChecker();
+		$this->capability_guard = new CapabilityGuard();
+		$checker                = $install_checker ?? new VersionedInstallChecker(
+			null,
+			[
+				$this->build_schema_and_field_map_install_check(),
+			]
+		);
 		$recovery_callback      = $reactivation_handler ?? function (): void {
 			$this->run_default_reactivation_recovery();
 		};
-		$this->capability_guard = new CapabilityGuard();
 
 		$active_check = null;
 		$active_check = function (): bool {
@@ -693,5 +702,84 @@ final class Plugin {
 		}
 
 		$this->lifecycle_hooks_registered = true;
+	}
+
+	/**
+	 * Builds a lazy activation check running schema migrations and seeding fixed Release 1 field mappings when $wpdb is present.
+	 *
+	 * Performs zero database queries during Plugin construction or ordinary non-activation requests.
+	 *
+	 * @return InstallCheckInterface
+	 */
+	private function build_schema_and_field_map_install_check(): InstallCheckInterface {
+		$capability_guard = $this->capability_guard;
+
+		return new class( $capability_guard ) implements InstallCheckInterface {
+			/**
+			 * Capability guard passed to DidarFieldMapService.
+			 *
+			 * @var CapabilityGuard
+			 */
+			private CapabilityGuard $capability_guard;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param CapabilityGuard $capability_guard Capability guard.
+			 */
+			public function __construct( CapabilityGuard $capability_guard ) {
+				$this->capability_guard = $capability_guard;
+			}
+
+			/**
+			 * Returns the install check identifier.
+			 *
+			 * @return string
+			 */
+			public function name(): string {
+				return 'schema_and_field_map_installer';
+			}
+
+			/**
+			 * Runs idempotent schema migrations and seeds fixed Release 1 field mappings when $wpdb is available.
+			 *
+			 * @return void
+			 * @throws InstallationException When schema migration or field-map seeding fails.
+			 */
+			public function check(): void {
+				if ( ! isset( $GLOBALS['wpdb'] ) || ! is_object( $GLOBALS['wpdb'] ) ) {
+					return;
+				}
+
+				$wpdb = $GLOBALS['wpdb'];
+				if ( ! method_exists( $wpdb, 'query' ) || ! method_exists( $wpdb, 'get_var' ) ) {
+					return;
+				}
+
+				( new SchemaInstallCheck( SchemaMigrator::from_wpdb( $wpdb ) ) )->check();
+
+				try {
+					$conn      = new WpdbDatabaseConnection( $wpdb );
+					$prefix    = ( property_exists( $wpdb, 'prefix' ) && is_string( $wpdb->prefix ) ) ? $wpdb->prefix : null;
+					$config    = new NonSecretConfig( null, null, $prefix );
+					$utc_guard = new UtcSessionGuard();
+					$service   = new DidarFieldMapService(
+						new DidarFieldMapRepository( $conn, $config, $utc_guard ),
+						new TransactionRunner( $conn, $utc_guard ),
+						$this->capability_guard
+					);
+
+					$service->seed_approved_mappings();
+				} catch ( Throwable $exception ) {
+					// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Static safe message; escaped at WP boundary.
+					throw new InstallationException(
+						'Mahan Clinic Booking could not initialize approved Didar field mappings.',
+						0,
+						$exception
+					);
+					// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				}
+			}
+		};
 	}
 }

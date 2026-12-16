@@ -17,7 +17,10 @@ use MahanClinic\Booking\Support\Lifecycle\InstallCheckInterface;
 use MahanClinic\Booking\Support\Lifecycle\InstallationException;
 use MahanClinic\Booking\Support\Lifecycle\LifecycleManager;
 use MahanClinic\Booking\Support\Lifecycle\Uninstaller;
+use MahanClinic\Booking\Support\Lifecycle\VersionedInstallChecker;
 use MahanClinic\Booking\Support\Maintenance\MaintenanceJobRegistry;
+use MahanClinic\Booking\Support\NonSecretConfig;
+use MahanClinic\Booking\Tests\Support\WpOptionShimStore;
 use RuntimeException;
 use Yoast\PHPUnitPolyfills\TestCases\TestCase;
 
@@ -269,5 +272,409 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionCode( 503 );
 		$admin_perm();
+	}
+
+	/**
+	 * Verifies default Plugin construction and activation do not fail when $wpdb is unavailable.
+	 */
+	public function test_default_plugin_activation_skips_db_install_safely_without_wpdb(): void {
+		$previous_wpdb = $GLOBALS['wpdb'] ?? null;
+		unset( $GLOBALS['wpdb'] );
+
+		try {
+			$plugin = new Plugin(
+				dirname( __DIR__, 3 ) . '/mahan-clinic-booking.php',
+				'https://example.test/wp-content/plugins/mahan-clinic-booking'
+			);
+			$plugin->register();
+			$plugin->handle_activation();
+
+			$this->assertTrue( $plugin->lifecycle()->is_active() );
+		} finally {
+			if ( null !== $previous_wpdb ) {
+				$GLOBALS['wpdb'] = $previous_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores global $wpdb after test isolation.
+			}
+		}
+	}
+
+	/**
+	 * Verifies default Plugin wiring executes zero queries on registration and idempotently installs schema + 11 fixed field maps on activation.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_default_plugin_activation_installs_14_tables_and_seeds_11_fixed_field_maps_lazily(): void {
+		require_once dirname( __DIR__ ) . '/Support/wp-option-shims.php';
+		WpOptionShimStore::reset();
+
+		$wpdb            = $this->create_fake_wpdb();
+		$previous_wpdb   = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = $wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test-scoped global $wpdb stub.
+
+		try {
+			$plugin = new Plugin(
+				dirname( __DIR__, 3 ) . '/mahan-clinic-booking.php',
+				'https://example.test/wp-content/plugins/mahan-clinic-booking'
+			);
+			$plugin->register();
+			$plugin->load_textdomain();
+			$plugin->routes()->register_routes();
+			$plugin->assets()->register_public_assets();
+			$plugin->assets()->register_admin_assets();
+
+			// Ordinary construction and hook registration must perform zero DB queries.
+			$this->assertSame( 0, $wpdb->num_queries );
+			$this->assertSame( [], $wpdb->tables );
+			$this->assertSame( [], $wpdb->field_maps );
+
+			// Activation installs all 14 tables, records schema v1, and seeds the 11 fixed Release 1 mappings.
+			$plugin->handle_activation();
+
+			$this->assertTrue( $plugin->lifecycle()->is_active() );
+			$this->assertCount( 14, $wpdb->tables );
+			foreach ( NonSecretConfig::allowed_table_suffixes() as $suffix ) {
+				$this->assertArrayHasKey( 'clinic_' . $suffix, $wpdb->tables );
+			}
+			$this->assertSame( 1, WpOptionShimStore::$values[ NonSecretConfig::OPTION_SCHEMA_VERSION ] );
+			$this->assertFalse( WpOptionShimStore::$autoload[ NonSecretConfig::OPTION_SCHEMA_VERSION ] );
+			$this->assertSame( [ 1 ], array_keys( $wpdb->ledger ) );
+			$this->assertCount( 11, $wpdb->field_maps );
+			$this->assertArrayHasKey( 'first_name', $wpdb->field_maps );
+			$this->assertArrayHasKey( 'appointment_time', $wpdb->field_maps );
+
+			// Re-activation is idempotent.
+			$plugin->handle_activation();
+			$this->assertCount( 14, $wpdb->tables );
+			$this->assertSame( [ 1 ], array_keys( $wpdb->ledger ) );
+			$this->assertCount( 11, $wpdb->field_maps );
+
+			// Unsupported database server refuses activation and seeds zero mappings.
+			WpOptionShimStore::reset();
+			$bad_wpdb          = $this->create_fake_wpdb( '5.6.51' );
+			$GLOBALS['wpdb']   = $bad_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test-scoped global $wpdb stub.
+			$failing_plugin    = new Plugin(
+				dirname( __DIR__, 3 ) . '/mahan-clinic-booking.php',
+				'https://example.test/wp-content/plugins/mahan-clinic-booking'
+			);
+			$refusal_exception = null;
+			try {
+				$failing_plugin->handle_activation();
+			} catch ( InstallationException $exception ) {
+				$refusal_exception = $exception;
+			}
+
+			$this->assertInstanceOf( InstallationException::class, $refusal_exception );
+			$this->assertFalse( $failing_plugin->lifecycle()->is_active() );
+			$this->assertSame( [], $bad_wpdb->tables );
+			$this->assertSame( [], $bad_wpdb->field_maps );
+
+			// Field-map seeding failure surfaces as InstallationException and keeps plugin inactive.
+			WpOptionShimStore::reset();
+			$seed_fail_wpdb                     = $this->create_fake_wpdb();
+			$seed_fail_wpdb->fail_field_seeding = true;
+			$GLOBALS['wpdb']                    = $seed_fail_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test-scoped global $wpdb stub.
+			$seed_failing_plugin                = new Plugin(
+				dirname( __DIR__, 3 ) . '/mahan-clinic-booking.php',
+				'https://example.test/wp-content/plugins/mahan-clinic-booking'
+			);
+
+			$this->expectException( InstallationException::class );
+			$this->expectExceptionMessage( 'approved Didar field mappings' );
+			try {
+				$seed_failing_plugin->handle_activation();
+			} finally {
+				$this->assertFalse( $seed_failing_plugin->lifecycle()->is_active() );
+			}
+		} finally {
+			WpOptionShimStore::reset();
+			if ( null === $previous_wpdb ) {
+				unset( $GLOBALS['wpdb'] );
+			} else {
+				$GLOBALS['wpdb'] = $previous_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores global $wpdb after test isolation.
+			}
+		}
+	}
+
+	/**
+	 * Builds a lightweight stateful $wpdb test double supporting SchemaMigrator and DidarFieldMapRepository.
+	 *
+	 * @param string $server_version Server version returned by SELECT VERSION().
+	 * @return object
+	 */
+	private function create_fake_wpdb( string $server_version = '8.0.36' ): object {
+		return new class( $server_version ) {
+			/**
+			 * Table prefix.
+			 *
+			 * @var string
+			 */
+			public string $prefix = 'clinic_';
+
+			/**
+			 * Site database collation.
+			 *
+			 * @var string
+			 */
+			public string $collate = 'utf8mb4_unicode_ci';
+
+			/**
+			 * Last error string.
+			 *
+			 * @var string
+			 */
+			public string $last_error = '';
+
+			/**
+			 * Executed query count.
+			 *
+			 * @var int
+			 */
+			public int $num_queries = 0;
+
+			/**
+			 * Server version string.
+			 *
+			 * @var string
+			 */
+			public string $server_version;
+
+			/**
+			 * Created tables metadata keyed by prefixed table name.
+			 *
+			 * @var array<string, array{engine:string,collation:string}>
+			 */
+			public array $tables = [];
+
+			/**
+			 * Migration ledger keyed by version.
+			 *
+			 * @var array<int, string>
+			 */
+			public array $ledger = [];
+
+			/**
+			 * Seeded field maps keyed by local_key.
+			 *
+			 * @var array<string, array<string, mixed>>
+			 */
+			public array $field_maps = [];
+
+			/**
+			 * When true, fails mc_didar_field_map writes.
+			 *
+			 * @var bool
+			 */
+			public bool $fail_field_seeding = false;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param string $server_version Server version string.
+			 */
+			public function __construct( string $server_version ) {
+				$this->server_version = $server_version;
+			}
+
+			/**
+			 * Prepares SQL using %d, %f, %s placeholders.
+			 *
+			 * @param string $query SQL template.
+			 * @param mixed  ...$args Positional args or single array of args.
+			 * @return string
+			 */
+			public function prepare( string $query, ...$args ): string {
+				$flat_args = ( 1 === count( $args ) && is_array( $args[0] ) ) ? array_values( $args[0] ) : $args;
+				$idx       = 0;
+
+				$prepared = (string) preg_replace_callback(
+					'/%(d|f|s)/',
+					static function ( array $matches ) use ( $flat_args, &$idx ): string {
+						$val = $flat_args[ $idx ];
+						++$idx;
+						if ( 'd' === $matches[1] ) {
+							return (string) (int) $val;
+						}
+						if ( 'f' === $matches[1] ) {
+							return (string) (float) $val;
+						}
+
+						return "'" . addslashes( (string) $val ) . "'";
+					},
+					$query
+				);
+
+				return str_replace( '%%', '%', $prepared );
+			}
+
+			/**
+			 * Executes DDL, session, or DML statements.
+			 *
+			 * @param string $sql SQL statement.
+			 * @return int
+			 */
+			public function query( string $sql ): int {
+				++$this->num_queries;
+				$trimmed = trim( $sql );
+
+				if ( preg_match( '/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?([a-zA-Z0-9_]+)`?/i', $trimmed, $matches ) ) {
+					$table = $matches[1];
+					if ( ! isset( $this->tables[ $table ] ) ) {
+						$engine    = preg_match( '/ENGINE=([A-Za-z0-9_]+)/i', $trimmed, $em ) ? $em[1] : 'InnoDB';
+						$collation = preg_match( '/COLLATE\s+([A-Za-z0-9_]+)/i', $trimmed, $cm ) ? $cm[1] : 'utf8mb4_unicode_ci';
+
+						$this->tables[ $table ] = [
+							'engine'    => $engine,
+							'collation' => $collation,
+						];
+					}
+
+					return 1;
+				}
+
+				if ( false !== stripos( $trimmed, 'INSERT INTO' ) && false !== stripos( $trimmed, 'mc_schema_migrations' ) ) {
+					if ( preg_match( "/VALUES\s*\(\s*(\d+)\s*,\s*UTC_TIMESTAMP\(6\)\s*,\s*'([^']+)'\s*\)/i", $trimmed, $matches ) ) {
+						$this->ledger[ (int) $matches[1] ] = $matches[2];
+					}
+
+					return 1;
+				}
+
+				if ( false !== stripos( $trimmed, 'INSERT INTO' ) && false !== stripos( $trimmed, 'mc_didar_field_map' ) ) {
+					if ( $this->fail_field_seeding ) {
+						$this->last_error = 'Simulated field-map write failure';
+						return 0;
+					}
+
+					if ( preg_match( "/VALUES\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*(\d+)\s*,\s*'([^']*)'\s*,/i", $trimmed, $matches ) ) {
+						$local_key = stripslashes( $matches[1] );
+						$now       = '2026-12-16 00:00:00.000000';
+
+						$this->field_maps[ $local_key ] = [
+							'local_key'     => $local_key,
+							'didar_key'     => stripslashes( $matches[2] ),
+							'expected_type' => stripslashes( $matches[3] ),
+							'is_required'   => (int) $matches[4],
+							'verified_at'   => stripslashes( $matches[5] ),
+							'created_at'    => $this->field_maps[ $local_key ]['created_at'] ?? $now,
+							'updated_at'    => $now,
+						];
+					}
+
+					return 1;
+				}
+
+				return 1;
+			}
+
+			/**
+			 * Executes scalar metadata queries.
+			 *
+			 * @param string $sql SQL query.
+			 * @return string|null
+			 */
+			public function get_var( string $sql ): ?string {
+				++$this->num_queries;
+
+				if ( false !== stripos( $sql, '@@session.time_zone' ) ) {
+					return '+00:00';
+				}
+				if ( false !== stripos( $sql, 'UTC_TIMESTAMP' ) ) {
+					return '2026-12-16 00:00:00.000000';
+				}
+				if ( false !== stripos( $sql, 'SELECT VERSION()' ) ) {
+					return $this->server_version;
+				}
+				if ( false !== stripos( $sql, 'information_schema.ENGINES' ) ) {
+					return 'YES';
+				}
+				if ( false !== stripos( $sql, 'information_schema.CHARACTER_SETS' ) ) {
+					return 'utf8mb4';
+				}
+
+				return null;
+			}
+
+			/**
+			 * Executes row queries against fake tables and metadata.
+			 *
+			 * @param string $sql    SQL query.
+			 * @param string $output Output mode.
+			 * @return array<int, array<string, mixed>>
+			 */
+			public function get_results( string $sql, string $output = 'ARRAY_A' ): array {
+				unset( $output );
+				++$this->num_queries;
+
+				if ( false !== stripos( $sql, 'information_schema.COLLATIONS' ) ) {
+					return [ [ 'COLLATION_NAME' => 'utf8mb4_unicode_ci' ] ];
+				}
+
+				if ( false !== stripos( $sql, 'information_schema.TABLES' ) ) {
+					$rows = [];
+					foreach ( $this->tables as $name => $meta ) {
+						if ( false !== strpos( $sql, "'{$name}'" ) ) {
+							$rows[] = [
+								'TABLE_NAME'      => $name,
+								'ENGINE'          => $meta['engine'],
+								'TABLE_COLLATION' => $meta['collation'],
+							];
+						}
+					}
+
+					return $rows;
+				}
+
+				if ( false !== stripos( $sql, 'mc_schema_migrations' ) ) {
+					$rows = [];
+					foreach ( $this->ledger as $version => $checksum ) {
+						$rows[] = [
+							'version'  => $version,
+							'checksum' => $checksum,
+						];
+					}
+
+					return $rows;
+				}
+
+				if ( false !== stripos( $sql, 'mc_didar_field_map' ) ) {
+					if ( $this->fail_field_seeding ) {
+						$this->last_error = 'Simulated field-map read failure';
+						return [];
+					}
+
+					if ( preg_match( "/WHERE\s+`local_key`\s*=\s*'([^']*)'/i", $sql, $matches ) ) {
+						$key = stripslashes( $matches[1] );
+						return isset( $this->field_maps[ $key ] ) ? [ $this->field_maps[ $key ] ] : [];
+					}
+
+					if ( preg_match( "/WHERE\s+`didar_key`\s*=\s*'([^']*)'/i", $sql, $matches ) ) {
+						$didar_key = stripslashes( $matches[1] );
+						foreach ( $this->field_maps as $row ) {
+							if ( $row['didar_key'] === $didar_key ) {
+								return [ $row ];
+							}
+						}
+
+						return [];
+					}
+
+					return array_values( $this->field_maps );
+				}
+
+				return [];
+			}
+
+			/**
+			 * Error suppression toggle.
+			 *
+			 * @param bool $suppress Suppression state.
+			 * @return bool
+			 */
+			public function suppress_errors( bool $suppress ): bool {
+				unset( $suppress );
+
+				return false;
+			}
+		};
 	}
 }

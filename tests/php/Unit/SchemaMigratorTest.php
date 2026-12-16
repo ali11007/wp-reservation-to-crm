@@ -341,8 +341,99 @@ final class SchemaMigratorTest extends TestCase {
 		$bad_conn = $this->create_fake_schema_connection( '5.6.0' );
 		$bad_chk  = new SchemaInstallCheck( new SchemaMigrator( $bad_conn, $config, new InMemorySchemaVersionStore( 0 ) ) );
 
+		try {
+			$bad_chk->check();
+			$this->fail( 'Expected InstallationException for unsupported MySQL version.' );
+		} catch ( InstallationException $exception ) {
+			$this->assertStringContainsString( '5.7.0', $exception->getMessage() );
+		}
+
+		// Unexpected DatabaseQueryException during ledger DDL also wraps safely into InstallationException.
+		$ddl_fail_conn = new class() implements QueryableDatabaseConnectionInterface {
+			/**
+			 * Fails on CREATE TABLE.
+			 *
+			 * @param string $sql SQL statement.
+			 * @return bool
+			 * @throws DatabaseQueryException Always when creating ledger table.
+			 */
+			public function query( string $sql ) {
+				if ( false !== stripos( $sql, 'CREATE TABLE' ) ) {
+					throw new DatabaseQueryException( 'CREATE command denied', 1142, '42000' );
+				}
+
+				return true;
+			}
+
+			/**
+			 * Scalar preflight responses.
+			 *
+			 * @param string $sql SQL statement.
+			 * @return string|null
+			 */
+			public function get_var( string $sql ): ?string {
+				if ( false !== stripos( $sql, '@@session.time_zone' ) ) {
+					return '+00:00';
+				}
+				if ( false !== stripos( $sql, 'SELECT VERSION()' ) ) {
+					return '8.0.36';
+				}
+				if ( false !== stripos( $sql, 'information_schema.ENGINES' ) ) {
+					return 'YES';
+				}
+				if ( false !== stripos( $sql, 'information_schema.CHARACTER_SETS' ) ) {
+					return 'utf8mb4';
+				}
+
+				return null;
+			}
+
+			/**
+			 * Row queries.
+			 *
+			 * @param string            $sql    SQL query.
+			 * @param array<int, mixed> $params Params.
+			 * @return array<int, array<string, mixed>>
+			 */
+			public function get_rows( string $sql, array $params = [] ): array {
+				unset( $params );
+				if ( false !== stripos( $sql, 'information_schema.COLLATIONS' ) ) {
+					return [ [ 'COLLATION_NAME' => 'utf8mb4_unicode_ci' ] ];
+				}
+
+				return [];
+			}
+
+			/**
+			 * DML execution.
+			 *
+			 * @param string            $sql    SQL query.
+			 * @param array<int, mixed> $params Params.
+			 * @return int
+			 */
+			public function execute( string $sql, array $params = [] ): int {
+				unset( $sql, $params );
+
+				return 0;
+			}
+
+			/**
+			 * Suppression toggle.
+			 *
+			 * @param bool $suppress Flag.
+			 * @return bool
+			 */
+			public function suppress_errors( bool $suppress ): bool {
+				unset( $suppress );
+
+				return false;
+			}
+		};
+
+		$ddl_fail_chk = new SchemaInstallCheck( new SchemaMigrator( $ddl_fail_conn, $config, new InMemorySchemaVersionStore( 0 ) ) );
+
 		$this->expectException( InstallationException::class );
-		$bad_chk->check();
+		$ddl_fail_chk->check();
 	}
 
 	/**

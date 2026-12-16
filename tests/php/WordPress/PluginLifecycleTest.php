@@ -17,6 +17,7 @@ use MahanClinic\Booking\Support\Lifecycle\DatabaseCompatibilityProbeInterface;
 use MahanClinic\Booking\Support\Lifecycle\InstallationException;
 use MahanClinic\Booking\Support\Lifecycle\Uninstaller;
 use MahanClinic\Booking\Support\Lifecycle\VersionedInstallChecker;
+use MahanClinic\Booking\Support\NonSecretConfig;
 use WP_REST_Request;
 use WP_REST_Server;
 use WP_UnitTestCase;
@@ -119,6 +120,8 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 	 * Verifies activation delegates only to versioned install checks and refuses unsupported engines safely.
 	 */
 	public function test_activation_delegates_to_versioned_install_checks_and_refuses_unsupported_db(): void {
+		global $wpdb;
+
 		$delegated_invoked = false;
 		$listener          = static function () use ( &$delegated_invoked ): void {
 			$delegated_invoked = true;
@@ -133,6 +136,31 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			$plugin->handle_activation();
 			$this->assertTrue( $delegated_invoked );
 			$this->assertTrue( $plugin->lifecycle()->is_active() );
+
+			$this->assertSame( 1, (int) get_option( VersionedInstallChecker::SCHEMA_VERSION_OPTION ) );
+			foreach ( NonSecretConfig::allowed_table_suffixes() as $suffix ) {
+				$table = $wpdb->prefix . $suffix;
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Allowlisted test table name derived from $wpdb->prefix.
+				$count = $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
+				$this->assertNotNull( $count, "Expected table {$table} to exist after activation." );
+			}
+
+			$ledger_table = $wpdb->prefix . 'mc_schema_migrations';
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Allowlisted table name derived from $wpdb->prefix.
+			$ledger_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$ledger_table}` WHERE version = 1" );
+			$this->assertSame( 1, $ledger_count );
+
+			$field_map_table = $wpdb->prefix . 'mc_didar_field_map';
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Allowlisted table name derived from $wpdb->prefix.
+			$seeded_keys = $wpdb->get_col( "SELECT `local_key` FROM `{$field_map_table}` ORDER BY `local_key` ASC" );
+			$this->assertCount( 11, $seeded_keys );
+			$this->assertContains( 'first_name', $seeded_keys );
+			$this->assertContains( 'appointment_time', $seeded_keys );
+
+			// Re-activating stays idempotent.
+			$plugin->handle_activation();
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Allowlisted table name derived from $wpdb->prefix.
+			$this->assertSame( 11, (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$field_map_table}`" ) );
 		} finally {
 			remove_action( 'mahan_clinic_booking_versioned_install_check', $listener );
 		}
