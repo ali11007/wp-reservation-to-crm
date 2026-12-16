@@ -10,8 +10,11 @@ declare( strict_types=1 );
 namespace MahanClinic\Booking;
 
 use MahanClinic\Booking\Admin\AdminSettingsPage;
+use MahanClinic\Booking\Booking\BookingApplicationService;
+use MahanClinic\Booking\Booking\BookingDomainServices;
 use MahanClinic\Booking\Booking\Catalog\BookedTombstoneRepository;
 use MahanClinic\Booking\Booking\Scheduling\CalendarDraftRepository;
+use MahanClinic\Booking\Booking\Scheduling\SchedulingMaintenanceStore;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
 use MahanClinic\Booking\Booking\Slots\BookingCleanupAndRecoveryService;
 use MahanClinic\Booking\Booking\Slots\BookingCleanupMaintenanceJob;
@@ -19,14 +22,29 @@ use MahanClinic\Booking\Booking\Slots\CommitRecoveryMaintenanceJob;
 use MahanClinic\Booking\Booking\Slots\DoctorSlotRepository;
 use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
 use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
+use MahanClinic\Booking\Booking\Validation\PublicBookingDetailsValidator;
+use MahanClinic\Booking\Captcha\ArithmeticCaptchaService;
+use MahanClinic\Booking\Didar\Deal\DealPayloadMapper;
 use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapRepository;
 use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapService;
+use MahanClinic\Booking\Didar\Http\HttpDidarAdapter;
+use MahanClinic\Booking\Didar\Http\WpDidarHttpClient;
+use MahanClinic\Booking\Didar\Person\PersonResolutionService;
 use MahanClinic\Booking\Http\CapabilityGuard;
+use MahanClinic\Booking\Http\FormContextManager;
+use MahanClinic\Booking\Http\HttpsGuard;
+use MahanClinic\Booking\Http\OriginGuard;
+use MahanClinic\Booking\Http\RateLimiter;
+use MahanClinic\Booking\Http\RequestSecurityMiddleware;
 use MahanClinic\Booking\Http\RouteRegistry;
+use MahanClinic\Booking\Http\SingleUseCaptchaBinding;
+use MahanClinic\Booking\Http\WpTransientChallengeStore;
+use MahanClinic\Booking\Http\WpTransientRateLimitStore;
 use MahanClinic\Booking\Logging\IncidentLogger;
 use MahanClinic\Booking\Logging\IncidentPurgeMaintenanceJob;
 use MahanClinic\Booking\Logging\WpOptionIncidentStore;
 use MahanClinic\Booking\PublicApi\BookingShortcode;
+use MahanClinic\Booking\PublicApi\Http\PublicReadinessGate;
 use MahanClinic\Booking\Support\AssetRegistry;
 use MahanClinic\Booking\Support\Database\Schema\SchemaInstallCheck;
 use MahanClinic\Booking\Support\Database\Schema\SchemaIntrospector;
@@ -165,6 +183,20 @@ final class Plugin {
 	private ?IncidentLogger $runtime_incident_logger = null;
 
 	/**
+	 * Lazily composed WordPress runtime services container.
+	 *
+	 * @var array<string, object>|null
+	 */
+	private ?array $runtime_services = null;
+
+	/**
+	 * Active lifecycle predicate callback.
+	 *
+	 * @var callable
+	 */
+	private $active_check;
+
+	/**
 	 * Whether WordPress lifecycle activation/deactivation hooks have been attached.
 	 *
 	 * @var bool
@@ -203,10 +235,10 @@ final class Plugin {
 			$this->run_default_reactivation_recovery();
 		};
 
-		$active_check = null;
-		$active_check = function (): bool {
+		$active_check       = function (): bool {
 			return $this->lifecycle->is_active();
 		};
+		$this->active_check = $active_check;
 
 		$runtime_incident_logger = function (): ?IncidentLogger {
 			return $this->resolve_runtime_incident_logger();
@@ -372,6 +404,132 @@ final class Plugin {
 	 */
 	public function maintenance_operations(): MaintenanceOperationsService {
 		return $this->maintenance_operations;
+	}
+
+	/**
+	 * Lazily composes and caches WordPress runtime services on demand without querying DB during plugin construction.
+	 *
+	 * @return array<string, object>
+	 * @throws InstallationException When WordPress $wpdb is unavailable.
+	 */
+	public function runtime_services(): array {
+		if ( null !== $this->runtime_services ) {
+			return $this->runtime_services;
+		}
+
+		if ( ! isset( $GLOBALS['wpdb'] ) || ! is_object( $GLOBALS['wpdb'] ) ) {
+			throw new InstallationException( 'WordPress database connection is unavailable for booking runtime services.' );
+		}
+
+		$wpdb              = $GLOBALS['wpdb'];
+		$connection        = new WpdbDatabaseConnection( $wpdb );
+		$prefix            = ( property_exists( $wpdb, 'prefix' ) && is_string( $wpdb->prefix ) ) ? $wpdb->prefix : null;
+		$config            = new NonSecretConfig( null, null, $prefix );
+		$maintenance_store = new SchedulingMaintenanceStore();
+		$incident_logger   = $this->resolve_runtime_incident_logger();
+		$user_id_provider  = static function (): int {
+			return function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
+		};
+
+		$domain = new BookingDomainServices(
+			$connection,
+			$this->capability_guard,
+			$config,
+			null,
+			$maintenance_store,
+			$user_id_provider,
+			null,
+			$incident_logger
+		);
+
+		$timezone_authority          = $domain->timezone_authority();
+		$booking_terms               = $domain->booking_terms();
+		$didar_settings              = $domain->didar_settings();
+		$didar_field_maps            = $domain->didar_field_maps();
+		$readiness_evaluator         = $domain->readiness_evaluator();
+		$extra_field_mapping_checker = $domain->extra_field_mapping_checker();
+
+		$rate_limit_store     = new WpTransientRateLimitStore();
+		$challenge_store      = new WpTransientChallengeStore();
+		$captcha_binding      = new SingleUseCaptchaBinding( $challenge_store );
+		$captcha_service      = new ArithmeticCaptchaService( $captcha_binding );
+		$form_context_manager = new FormContextManager();
+		$https_guard          = new HttpsGuard();
+		$origin_guard         = new OriginGuard();
+		$rate_limiter         = new RateLimiter( $rate_limit_store );
+		$security_middleware  = new RequestSecurityMiddleware(
+			$this->capability_guard,
+			$https_guard,
+			$origin_guard,
+			$form_context_manager,
+			$rate_limiter,
+			$captcha_binding,
+			$this->active_check
+		);
+
+		$didar_http_client   = new WpDidarHttpClient();
+		$didar_adapter       = new HttpDidarAdapter( $didar_settings, $didar_http_client, $config, $incident_logger );
+		$person_resolver     = new PersonResolutionService( $didar_adapter );
+		$deal_mapper         = new DealPayloadMapper(
+			$readiness_evaluator,
+			$didar_settings,
+			$timezone_authority,
+			$domain->didar_field_map_repository()
+		);
+		$details_validator   = new PublicBookingDetailsValidator(
+			$captcha_service,
+			$extra_field_mapping_checker,
+			$booking_terms
+		);
+		$booking_application = new BookingApplicationService(
+			$readiness_evaluator,
+			$domain->doctor_repository(),
+			$domain->service_repository(),
+			$details_validator,
+			$domain->booking_commits(),
+			$person_resolver,
+			$deal_mapper,
+			$didar_adapter,
+			$incident_logger
+		);
+		$readiness_gate      = new PublicReadinessGate(
+			$readiness_evaluator,
+			$domain->scheduling_settings_repository(),
+			$maintenance_store,
+			$timezone_authority
+		);
+
+		$this->runtime_services = [
+			'connection'                  => $connection,
+			'config'                      => $config,
+			'timezone_authority'          => $timezone_authority,
+			'maintenance_store'           => $maintenance_store,
+			'incident_logger'             => $incident_logger,
+			'domain'                      => $domain,
+			'booking_terms'               => $booking_terms,
+			'didar_settings'              => $didar_settings,
+			'didar_field_maps'            => $didar_field_maps,
+			'readiness_evaluator'         => $readiness_evaluator,
+			'extra_field_mapping_checker' => $extra_field_mapping_checker,
+			'rate_limit_store'            => $rate_limit_store,
+			'challenge_store'             => $challenge_store,
+			'captcha_binding'             => $captcha_binding,
+			'captcha_service'             => $captcha_service,
+			'form_context_manager'        => $form_context_manager,
+			'https_guard'                 => $https_guard,
+			'origin_guard'                => $origin_guard,
+			'rate_limiter'                => $rate_limiter,
+			'security_middleware'         => $security_middleware,
+			'didar_http_client'           => $didar_http_client,
+			'didar_adapter'               => $didar_adapter,
+			'person_resolver'             => $person_resolver,
+			'deal_mapper'                 => $deal_mapper,
+			'details_validator'           => $details_validator,
+			'booking_application'         => $booking_application,
+			'readiness_gate'              => $readiness_gate,
+		];
+
+		return $this->runtime_services;
 	}
 
 	/**

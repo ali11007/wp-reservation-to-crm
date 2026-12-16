@@ -84,6 +84,10 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 
 		$this->assertSame( $queries_before, $wpdb->num_queries, 'Plugin registration and ordinary callbacks must not perform database queries.' );
 
+		$runtime_services = $isolated_plugin->runtime_services();
+		$this->assertSame( $runtime_services, $isolated_plugin->runtime_services() );
+		$this->assertSame( $queries_before, $wpdb->num_queries, 'Lazy runtime service composition must not perform database queries.' );
+
 		$plugin = mahan_clinic_booking_plugin();
 		$plugin->register();
 

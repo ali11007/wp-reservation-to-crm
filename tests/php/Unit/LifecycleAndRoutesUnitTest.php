@@ -9,9 +9,38 @@ declare( strict_types=1 );
 
 namespace MahanClinic\Booking\Tests\Unit;
 
+use MahanClinic\Booking\Booking\BookingApplicationService;
+use MahanClinic\Booking\Booking\BookingDomainServices;
+use MahanClinic\Booking\Booking\Catalog\DoctorRepository;
+use MahanClinic\Booking\Booking\Catalog\ServiceRepository;
+use MahanClinic\Booking\Booking\Scheduling\SchedulingMaintenanceStore;
+use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
+use MahanClinic\Booking\Booking\Terms\BookingTermsService;
+use MahanClinic\Booking\Booking\Validation\PublicBookingDetailsValidator;
+use MahanClinic\Booking\Captcha\ArithmeticCaptchaService;
+use MahanClinic\Booking\Didar\Deal\DealPayloadMapper;
+use MahanClinic\Booking\Didar\FieldMap\DidarExtraFieldMappingChecker;
+use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapRepository;
+use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapService;
+use MahanClinic\Booking\Didar\FieldMap\IntegrationReadinessEvaluator;
+use MahanClinic\Booking\Didar\Http\HttpDidarAdapter;
+use MahanClinic\Booking\Didar\Http\WpDidarHttpClient;
+use MahanClinic\Booking\Didar\Person\PersonResolutionService;
+use MahanClinic\Booking\Didar\Settings\DidarSettingsService;
 use MahanClinic\Booking\Http\CapabilityGuard;
+use MahanClinic\Booking\Http\FormContextManager;
+use MahanClinic\Booking\Http\HttpsGuard;
+use MahanClinic\Booking\Http\OriginGuard;
+use MahanClinic\Booking\Http\RateLimiter;
+use MahanClinic\Booking\Http\RequestSecurityMiddleware;
 use MahanClinic\Booking\Http\RouteRegistry;
+use MahanClinic\Booking\Http\SingleUseCaptchaBinding;
+use MahanClinic\Booking\Http\WpTransientChallengeStore;
+use MahanClinic\Booking\Http\WpTransientRateLimitStore;
+use MahanClinic\Booking\Logging\IncidentLogger;
 use MahanClinic\Booking\Plugin;
+use MahanClinic\Booking\PublicApi\Http\PublicReadinessGate;
+use MahanClinic\Booking\Support\Database\WpdbDatabaseConnection;
 use MahanClinic\Booking\Support\HookRegistry;
 use MahanClinic\Booking\Support\Lifecycle\InstallCheckInterface;
 use MahanClinic\Booking\Support\Lifecycle\InstallationException;
@@ -20,6 +49,7 @@ use MahanClinic\Booking\Support\Lifecycle\Uninstaller;
 use MahanClinic\Booking\Support\Lifecycle\VersionedInstallChecker;
 use MahanClinic\Booking\Support\Maintenance\MaintenanceJobRegistry;
 use MahanClinic\Booking\Support\NonSecretConfig;
+use MahanClinic\Booking\Support\Time\TimezoneAuthority;
 use MahanClinic\Booking\Tests\Support\WpOptionShimStore;
 use RuntimeException;
 use Yoast\PHPUnitPolyfills\TestCases\TestCase;
@@ -387,6 +417,98 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 			}
 		} finally {
 			WpOptionShimStore::reset();
+			if ( null === $previous_wpdb ) {
+				unset( $GLOBALS['wpdb'] );
+			} else {
+				$GLOBALS['wpdb'] = $previous_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores global $wpdb after test isolation.
+			}
+		}
+	}
+
+	/**
+	 * Verifies Plugin lazily composes and caches all runtime services without DB queries until invoked and throws when $wpdb is absent.
+	 */
+	public function test_runtime_services_compose_lazily_with_zero_queries_and_require_wpdb(): void {
+		$previous_wpdb = $GLOBALS['wpdb'] ?? null;
+		unset( $GLOBALS['wpdb'] );
+
+		try {
+			$plugin = new Plugin(
+				dirname( __DIR__, 3 ) . '/mahan-clinic-booking.php',
+				'https://example.test/wp-content/plugins/mahan-clinic-booking'
+			);
+			$plugin->register();
+
+			try {
+				$plugin->runtime_services();
+				$this->fail( 'Expected InstallationException when $wpdb is unavailable.' );
+			} catch ( InstallationException $exception ) {
+				$this->assertStringContainsString( 'database connection', strtolower( $exception->getMessage() ) );
+			}
+
+			$wpdb            = $this->create_fake_wpdb();
+			$GLOBALS['wpdb'] = $wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test-scoped global $wpdb stub.
+
+			$plugin->load_textdomain();
+			$plugin->routes()->register_routes();
+			$plugin->assets()->register_public_assets();
+			$plugin->assets()->register_admin_assets();
+			$this->assertSame( 0, $wpdb->num_queries );
+
+			$services = $plugin->runtime_services();
+			$this->assertSame( 0, $wpdb->num_queries );
+			$this->assertSame( $services, $plugin->runtime_services() );
+
+			$expected_types = [
+				'connection'                  => WpdbDatabaseConnection::class,
+				'config'                      => NonSecretConfig::class,
+				'timezone_authority'          => TimezoneAuthority::class,
+				'maintenance_store'           => SchedulingMaintenanceStore::class,
+				'incident_logger'             => IncidentLogger::class,
+				'domain'                      => BookingDomainServices::class,
+				'booking_terms'               => BookingTermsService::class,
+				'didar_settings'              => DidarSettingsService::class,
+				'didar_field_maps'            => DidarFieldMapService::class,
+				'readiness_evaluator'         => IntegrationReadinessEvaluator::class,
+				'extra_field_mapping_checker' => DidarExtraFieldMappingChecker::class,
+				'rate_limit_store'            => WpTransientRateLimitStore::class,
+				'challenge_store'             => WpTransientChallengeStore::class,
+				'captcha_binding'             => SingleUseCaptchaBinding::class,
+				'captcha_service'             => ArithmeticCaptchaService::class,
+				'form_context_manager'        => FormContextManager::class,
+				'https_guard'                 => HttpsGuard::class,
+				'origin_guard'                => OriginGuard::class,
+				'rate_limiter'                => RateLimiter::class,
+				'security_middleware'         => RequestSecurityMiddleware::class,
+				'didar_http_client'           => WpDidarHttpClient::class,
+				'didar_adapter'               => HttpDidarAdapter::class,
+				'person_resolver'             => PersonResolutionService::class,
+				'deal_mapper'                 => DealPayloadMapper::class,
+				'details_validator'           => PublicBookingDetailsValidator::class,
+				'booking_application'         => BookingApplicationService::class,
+				'readiness_gate'              => PublicReadinessGate::class,
+			];
+
+			$this->assertSame( array_keys( $expected_types ), array_keys( $services ) );
+			foreach ( $expected_types as $key => $class_name ) {
+				$this->assertInstanceOf( $class_name, $services[ $key ] );
+			}
+
+			$domain = $services['domain'];
+			$this->assertSame( $services['config'], $domain->config() );
+			$this->assertSame( $services['timezone_authority'], $domain->timezone_authority() );
+			$this->assertSame( $services['maintenance_store'], $domain->maintenance_store() );
+			$this->assertInstanceOf( DoctorRepository::class, $domain->doctor_repository() );
+			$this->assertInstanceOf( ServiceRepository::class, $domain->service_repository() );
+			$this->assertInstanceOf( SchedulingSettingsRepository::class, $domain->scheduling_settings_repository() );
+			$this->assertSame( $services['booking_terms'], $domain->booking_terms() );
+			$this->assertSame( $services['didar_settings'], $domain->didar_settings() );
+			$this->assertInstanceOf( DidarFieldMapRepository::class, $domain->didar_field_map_repository() );
+			$this->assertSame( $services['didar_field_maps'], $domain->didar_field_maps() );
+			$this->assertSame( $services['readiness_evaluator'], $domain->readiness_evaluator() );
+			$this->assertSame( $services['extra_field_mapping_checker'], $domain->extra_field_mapping_checker() );
+			$this->assertSame( 'clinic_mc_doctors', $domain->config()->table_name( 'mc_doctors' ) );
+		} finally {
 			if ( null === $previous_wpdb ) {
 				unset( $GLOBALS['wpdb'] );
 			} else {

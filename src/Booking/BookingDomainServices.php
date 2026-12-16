@@ -34,8 +34,11 @@ use MahanClinic\Booking\Booking\Slots\HoldContextRepository;
 use MahanClinic\Booking\Booking\Slots\NeedsReviewIncidentService;
 use MahanClinic\Booking\Booking\Slots\SlotHoldRepository;
 use MahanClinic\Booking\Booking\Slots\SlotHoldService;
+use MahanClinic\Booking\Booking\Terms\BookingTermsRepository;
+use MahanClinic\Booking\Booking\Terms\BookingTermsService;
 use MahanClinic\Booking\Didar\FieldMap\DidarExtraFieldMappingChecker;
 use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapRepository;
+use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapService;
 use MahanClinic\Booking\Didar\FieldMap\IntegrationReadinessEvaluator;
 use MahanClinic\Booking\Didar\Settings\DidarSecretCipher;
 use MahanClinic\Booking\Didar\Settings\DidarSettingsRepository;
@@ -159,6 +162,90 @@ final class BookingDomainServices {
 	private NeedsReviewIncidentService $needs_review_incidents;
 
 	/**
+	 * Non-secret plugin configuration.
+	 *
+	 * @var NonSecretConfig
+	 */
+	private NonSecretConfig $config;
+
+	/**
+	 * Authoritative WordPress timezone guard.
+	 *
+	 * @var TimezoneAuthority
+	 */
+	private TimezoneAuthority $timezone_authority;
+
+	/**
+	 * Scheduling maintenance mode store.
+	 *
+	 * @var SchedulingMaintenanceStore
+	 */
+	private SchedulingMaintenanceStore $maintenance_store;
+
+	/**
+	 * Doctor repository.
+	 *
+	 * @var DoctorRepository
+	 */
+	private DoctorRepository $doctor_repository;
+
+	/**
+	 * Service repository.
+	 *
+	 * @var ServiceRepository
+	 */
+	private ServiceRepository $service_repository;
+
+	/**
+	 * Scheduling settings repository.
+	 *
+	 * @var SchedulingSettingsRepository
+	 */
+	private SchedulingSettingsRepository $scheduling_settings_repository;
+
+	/**
+	 * Localized plain-text booking terms service.
+	 *
+	 * @var BookingTermsService
+	 */
+	private BookingTermsService $booking_terms;
+
+	/**
+	 * Restricted Didar settings domain service.
+	 *
+	 * @var DidarSettingsService
+	 */
+	private DidarSettingsService $didar_settings;
+
+	/**
+	 * Didar field-map repository.
+	 *
+	 * @var DidarFieldMapRepository
+	 */
+	private DidarFieldMapRepository $didar_field_map_repository;
+
+	/**
+	 * Didar field-map review and seeding service.
+	 *
+	 * @var DidarFieldMapService
+	 */
+	private DidarFieldMapService $didar_field_maps;
+
+	/**
+	 * Local integration readiness evaluator.
+	 *
+	 * @var IntegrationReadinessEvaluator
+	 */
+	private IntegrationReadinessEvaluator $readiness_evaluator;
+
+	/**
+	 * Didar extra-field mapping gate checker.
+	 *
+	 * @var DidarExtraFieldMappingChecker
+	 */
+	private DidarExtraFieldMappingChecker $extra_field_mapping_checker;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param QueryableDatabaseConnectionInterface $connection               Active queryable connection.
@@ -195,6 +282,7 @@ final class BookingDomainServices {
 		$context_repo    = new HoldContextRepository( $connection, $resolved_config, $utc_guard );
 		$draft_repo      = new CalendarDraftRepository( $connection, $resolved_config, $utc_guard );
 		$tombstone_repo  = new BookedTombstoneRepository( $connection, $resolved_config, $utc_guard );
+		$terms_repo      = new BookingTermsRepository( $connection, $resolved_config, $utc_guard );
 
 		$didar_settings_repo = new DidarSettingsRepository( $connection, $resolved_config, $utc_guard );
 		$didar_field_repo    = new DidarFieldMapRepository( $connection, $resolved_config, $utc_guard );
@@ -204,12 +292,35 @@ final class BookingDomainServices {
 			$transactions,
 			$capability_guard
 		);
+		$didar_field_maps    = new DidarFieldMapService(
+			$didar_field_repo,
+			$transactions,
+			$capability_guard
+		);
 		$readiness_eval      = new IntegrationReadinessEvaluator(
 			$didar_settings,
 			$didar_field_repo,
 			$capability_guard
 		);
 		$mapping_checker     = new DidarExtraFieldMappingChecker( $didar_field_repo );
+		$booking_terms       = new BookingTermsService(
+			$terms_repo,
+			$transactions,
+			$capability_guard
+		);
+
+		$this->config                         = $resolved_config;
+		$this->timezone_authority             = $timezone_authority;
+		$this->maintenance_store              = $resolved_maintenance;
+		$this->doctor_repository              = $doctor_repo;
+		$this->service_repository             = $service_repo;
+		$this->scheduling_settings_repository = $settings_repo;
+		$this->booking_terms                  = $booking_terms;
+		$this->didar_settings                 = $didar_settings;
+		$this->didar_field_map_repository     = $didar_field_repo;
+		$this->didar_field_maps               = $didar_field_maps;
+		$this->readiness_evaluator            = $readiness_eval;
+		$this->extra_field_mapping_checker    = $mapping_checker;
 
 		$this->invalidator = new AdministrativeSlotInvalidator(
 			$slot_repo,
@@ -525,5 +636,113 @@ final class BookingDomainServices {
 	 */
 	public function needs_review_incidents(): NeedsReviewIncidentService {
 		return $this->needs_review_incidents;
+	}
+
+	/**
+	 * Returns shared non-secret plugin configuration.
+	 *
+	 * @return NonSecretConfig
+	 */
+	public function config(): NonSecretConfig {
+		return $this->config;
+	}
+
+	/**
+	 * Returns authoritative WordPress timezone guard.
+	 *
+	 * @return TimezoneAuthority
+	 */
+	public function timezone_authority(): TimezoneAuthority {
+		return $this->timezone_authority;
+	}
+
+	/**
+	 * Returns scheduling maintenance mode store.
+	 *
+	 * @return SchedulingMaintenanceStore
+	 */
+	public function maintenance_store(): SchedulingMaintenanceStore {
+		return $this->maintenance_store;
+	}
+
+	/**
+	 * Returns doctor repository.
+	 *
+	 * @return DoctorRepository
+	 */
+	public function doctor_repository(): DoctorRepository {
+		return $this->doctor_repository;
+	}
+
+	/**
+	 * Returns service repository.
+	 *
+	 * @return ServiceRepository
+	 */
+	public function service_repository(): ServiceRepository {
+		return $this->service_repository;
+	}
+
+	/**
+	 * Returns global scheduling settings repository.
+	 *
+	 * @return SchedulingSettingsRepository
+	 */
+	public function scheduling_settings_repository(): SchedulingSettingsRepository {
+		return $this->scheduling_settings_repository;
+	}
+
+	/**
+	 * Returns localized plain-text booking terms service.
+	 *
+	 * @return BookingTermsService
+	 */
+	public function booking_terms(): BookingTermsService {
+		return $this->booking_terms;
+	}
+
+	/**
+	 * Returns restricted Didar settings domain service.
+	 *
+	 * @return DidarSettingsService
+	 */
+	public function didar_settings(): DidarSettingsService {
+		return $this->didar_settings;
+	}
+
+	/**
+	 * Returns Didar field-map repository.
+	 *
+	 * @return DidarFieldMapRepository
+	 */
+	public function didar_field_map_repository(): DidarFieldMapRepository {
+		return $this->didar_field_map_repository;
+	}
+
+	/**
+	 * Returns Didar field-map review and seeding service.
+	 *
+	 * @return DidarFieldMapService
+	 */
+	public function didar_field_maps(): DidarFieldMapService {
+		return $this->didar_field_maps;
+	}
+
+	/**
+	 * Returns local Didar integration readiness evaluator.
+	 *
+	 * @return IntegrationReadinessEvaluator
+	 */
+	public function readiness_evaluator(): IntegrationReadinessEvaluator {
+		return $this->readiness_evaluator;
+	}
+
+	/**
+	 * Returns Didar extra-field mapping gate checker.
+	 *
+	 * @return DidarExtraFieldMappingChecker
+	 */
+	public function extra_field_mapping_checker(): DidarExtraFieldMappingChecker {
+		return $this->extra_field_mapping_checker;
 	}
 }
