@@ -24,7 +24,7 @@ use WP_UnitTestCase;
 use WPDieException;
 
 /**
- * Verifies IMP-002 acceptance criteria against the WordPress test suite.
+ * Verifies plugin bootstrap, schema activation, REST route registration, capability guards, and deactivation data preservation against WordPress.
  */
 final class PluginLifecycleTest extends WP_UnitTestCase {
 
@@ -62,7 +62,7 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Verifies plugin bootstrap and ordinary request hooks cause zero DB writes, zero exposed routes, and zero enqueued assets.
+	 * Verifies plugin bootstrap and ordinary request hooks cause zero DB queries, register guarded REST routes lazily, and never auto-enqueue assets.
 	 */
 	public function test_plugin_loads_without_side_effects_on_ordinary_requests(): void {
 		global $wpdb;
@@ -100,8 +100,6 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 		$server                    = new WP_REST_Server();
 		$GLOBALS['wp_rest_server'] = $server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Required to isolate WP_REST_Server in test.
 
-		$previous_server = $GLOBALS['wp_rest_server'] ?? null;
-
 		try {
 			do_action( 'rest_api_init', $server );
 			$plugin->assets()->register_public_assets();
@@ -110,9 +108,16 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			$this->assertSame( $queries_before, $wpdb->num_queries, 'Plugin REST registration and asset registration must not perform database queries.' );
 
 			$registered_routes = array_keys( $server->get_routes() );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/doctors', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/services', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/terms', $registered_routes );
 			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/didar/settings', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/scheduling', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/incidents/needs-review', $registered_routes );
 			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/maintenance/diagnostics', $registered_routes );
 			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/services', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/holds', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/captcha', $registered_routes );
 			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/bookings', $registered_routes );
 
 			$prev_https             = $_SERVER['HTTPS'] ?? null;
@@ -205,6 +210,42 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			$shortcode_html = $plugin->booking_shortcode()->render( [ 'locale' => 'en' ] );
 			$this->assertStringContainsString( 'mc-public-booking-unavailable', $shortcode_html );
 			$this->assertStringNotContainsString( 'mc-public-booking-root', $shortcode_html );
+
+			// Verify live WP_REST_Server dispatch against installed tables (admin 200 without secrets, public 503 AC-012).
+			$admin_id                  = self::factory()->user->create( [ 'role' => 'administrator' ] );
+			$prev_https                = $_SERVER['HTTPS'] ?? null;
+			$prev_origin               = $_SERVER['HTTP_ORIGIN'] ?? null;
+			$_SERVER['HTTPS']          = 'on';
+			$_SERVER['HTTP_ORIGIN']    = home_url();
+			$rest_server               = new WP_REST_Server();
+			$GLOBALS['wp_rest_server'] = $rest_server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Required to isolate WP_REST_Server in test.
+
+			try {
+				do_action( 'rest_api_init', $rest_server );
+				wp_set_current_user( $admin_id );
+				$admin_res = $rest_server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . '/admin/didar/settings' ) );
+				$this->assertSame( 200, $admin_res->get_status() );
+				$admin_data = $admin_res->get_data();
+				$this->assertIsArray( $admin_data );
+				$this->assertArrayHasKey( 'settings', $admin_data );
+				$this->assertFalse( $admin_data['settings']['has_api_key'] );
+
+				wp_set_current_user( 0 );
+				$public_res = $rest_server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . '/services' ) );
+				$this->assertSame( 503, $public_res->get_status() );
+			} finally {
+				$GLOBALS['wp_rest_server'] = $previous_server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores WP_REST_Server after test isolation.
+				if ( null === $prev_https ) {
+					unset( $_SERVER['HTTPS'] );
+				} else {
+					$_SERVER['HTTPS'] = $prev_https;
+				}
+				if ( null === $prev_origin ) {
+					unset( $_SERVER['HTTP_ORIGIN'] );
+				} else {
+					$_SERVER['HTTP_ORIGIN'] = $prev_origin;
+				}
+			}
 		} finally {
 			remove_action( 'mahan_clinic_booking_versioned_install_check', $listener );
 		}
@@ -293,10 +334,11 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			$response_before = $server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . $test_route ) );
 			$this->assertSame( 200, $response_before->get_status() );
 
-			// Deactivate both the real plugin shell and the isolated route state.
+			// Deactivate the real plugin shell and verify registered routes stop while scheduling data remains intact.
 			$plugin = mahan_clinic_booking_plugin();
 			$plugin->register();
 			$this->assertNotFalse( has_action( 'rest_api_init', [ $plugin->routes(), 'register_routes' ] ) );
+			$this->register_routes_on_rest_api_init( $plugin->routes(), $server );
 
 			$active = false;
 			$plugin->handle_deactivation();
@@ -307,14 +349,17 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			$this->assertFalse( has_action( 'wp_enqueue_scripts', [ $plugin->assets(), 'register_public_assets' ] ) );
 			$this->assertFalse( has_action( 'admin_enqueue_scripts', [ $plugin->assets(), 'register_admin_assets' ] ) );
 
-			// Existing registered route must now be blocked (503).
+			// Existing registered routes (both isolated and real plugin routes) must now be blocked (503).
 			$response_after = $server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . $test_route ) );
 			$this->assertSame( 503, $response_after->get_status() );
+			$plugin_services_after = $server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . '/services' ) );
+			$this->assertSame( 503, $plugin_services_after->get_status() );
 
 			// A fresh REST server after deactivation registers zero plugin routes.
 			$fresh_server              = new WP_REST_Server();
 			$GLOBALS['wp_rest_server'] = $fresh_server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Required to isolate WP_REST_Server in test.
 			$this->register_routes_on_rest_api_init( $registry, $fresh_server );
+			$this->register_routes_on_rest_api_init( $plugin->routes(), $fresh_server );
 			foreach ( array_keys( $fresh_server->get_routes() ) as $route ) {
 				$this->assertNotSame( 0, strpos( $route, '/' . RouteRegistry::REST_NAMESPACE ) );
 			}
