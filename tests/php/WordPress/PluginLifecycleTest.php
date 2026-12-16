@@ -78,7 +78,6 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 		);
 		$isolated_plugin->register();
 		$isolated_plugin->load_textdomain();
-		$isolated_plugin->routes()->register_routes();
 		$isolated_plugin->assets()->register_public_assets();
 		$isolated_plugin->assets()->register_admin_assets();
 
@@ -101,11 +100,36 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 		$GLOBALS['wp_rest_server'] = $server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Required to isolate WP_REST_Server in test.
 
 		try {
-			do_action( 'rest_api_init', $server );
+			// Measure only plugin route registration inside rest_api_init so WordPress core's initial REST route queries are excluded.
+			$plugin_rest_queries = 0;
+			$isolated_routes_cb  = [ $isolated_plugin->routes(), 'register_routes' ];
+			$plugin_routes_cb    = [ $plugin->routes(), 'register_routes' ];
+
+			remove_action( 'rest_api_init', $isolated_routes_cb );
+			remove_action( 'rest_api_init', $plugin_routes_cb );
+
+			$measured_plugin_rest_cb = static function () use ( $isolated_plugin, $plugin, $wpdb, &$plugin_rest_queries ): void {
+				$queries_before_plugin_rest = $wpdb->num_queries;
+				$isolated_plugin->routes()->register_routes();
+				$plugin->routes()->register_routes();
+				$plugin_rest_queries = $wpdb->num_queries - $queries_before_plugin_rest;
+			};
+			add_action( 'rest_api_init', $measured_plugin_rest_cb );
+
+			try {
+				do_action( 'rest_api_init', $server );
+			} finally {
+				remove_action( 'rest_api_init', $measured_plugin_rest_cb );
+				add_action( 'rest_api_init', $plugin_routes_cb );
+			}
+
+			$queries_before_assets = $wpdb->num_queries;
 			$plugin->assets()->register_public_assets();
 			$plugin->assets()->register_admin_assets();
+			$plugin_asset_queries = $wpdb->num_queries - $queries_before_assets;
 
-			$this->assertSame( $queries_before, $wpdb->num_queries, 'Plugin REST registration and asset registration must not perform database queries.' );
+			$this->assertSame( 0, $plugin_rest_queries, 'Plugin REST registration must not perform database queries.' );
+			$this->assertSame( 0, $plugin_asset_queries, 'Plugin asset registration must not perform database queries.' );
 
 			$registered_routes = array_keys( $server->get_routes() );
 			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/doctors', $registered_routes );
