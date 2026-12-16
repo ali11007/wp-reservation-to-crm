@@ -433,9 +433,29 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 		unset( $GLOBALS['wpdb'] );
 
 		try {
+			$noop_check = new class() implements InstallCheckInterface {
+				/**
+				 * Check name.
+				 *
+				 * @return string
+				 */
+				public function name(): string {
+					return 'noop';
+				}
+
+				/**
+				 * No-op check.
+				 *
+				 * @return void
+				 */
+				public function check(): void {
+				}
+			};
+
 			$plugin = new Plugin(
 				dirname( __DIR__, 3 ) . '/mahan-clinic-booking.php',
-				'https://example.test/wp-content/plugins/mahan-clinic-booking'
+				'https://example.test/wp-content/plugins/mahan-clinic-booking',
+				$noop_check
 			);
 			$plugin->register();
 
@@ -508,6 +528,124 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 			$this->assertSame( $services['readiness_evaluator'], $domain->readiness_evaluator() );
 			$this->assertSame( $services['extra_field_mapping_checker'], $domain->extra_field_mapping_checker() );
 			$this->assertSame( 'clinic_mc_doctors', $domain->config()->table_name( 'mc_doctors' ) );
+		} finally {
+			if ( null === $previous_wpdb ) {
+				unset( $GLOBALS['wpdb'] );
+			} else {
+				$GLOBALS['wpdb'] = $previous_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores global $wpdb after test isolation.
+			}
+		}
+	}
+
+	/**
+	 * Verifies Plugin lazily attaches all admin and public REST route registrars and BookingShortcode's PublicReadinessGate.
+	 */
+	public function test_plugin_lazily_registers_all_admin_and_public_routes_and_shortcode_readiness_gate(): void {
+		$wpdb            = $this->create_fake_wpdb();
+		$previous_wpdb   = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = $wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test-scoped global $wpdb stub.
+
+		try {
+			$noop_check = new class() implements InstallCheckInterface {
+				/**
+				 * Check name.
+				 *
+				 * @return string
+				 */
+				public function name(): string {
+					return 'noop';
+				}
+
+				/**
+				 * No-op check.
+				 *
+				 * @return void
+				 */
+				public function check(): void {
+				}
+			};
+
+			$plugin = new Plugin(
+				dirname( __DIR__, 3 ) . '/mahan-clinic-booking.php',
+				'https://example.test/wp-content/plugins/mahan-clinic-booking',
+				$noop_check
+			);
+			$plugin->register();
+
+			// Routes stay unloaded until rest_api_init / register_routes() executes.
+			$this->assertSame( [], $plugin->routes()->get_routes() );
+			$this->assertSame( 0, $wpdb->num_queries );
+
+			$plugin->routes()->register_routes();
+			$this->assertSame( 0, $wpdb->num_queries );
+
+			$definitions = $plugin->routes()->get_routes();
+			$this->assertNotSame( [], $definitions );
+
+			$route_count = count( $definitions );
+			$plugin->routes()->register_routes();
+			$this->assertCount( $route_count, $plugin->routes()->get_routes(), 'Repeated register_routes() calls must not duplicate route definitions.' );
+
+			$paths = array_map(
+				static fn ( $definition ): string => $definition->route(),
+				$definitions
+			);
+
+			$expected_fragments = [
+				'/admin/doctors',
+				'/admin/services',
+				'/admin/terms',
+				'/admin/didar/settings',
+				'/admin/didar/readiness',
+				'/admin/didar/field-maps/sync',
+				'/admin/scheduling',
+				'/admin/drafts/cleanup',
+				'/admin/incidents/needs-review',
+				'/admin/maintenance/diagnostics',
+				'/admin/maintenance/run',
+				'/services',
+				'/holds',
+				'/holds/release',
+				'/captcha',
+				'/bookings',
+			];
+			foreach ( $expected_fragments as $fragment ) {
+				$this->assertContains( $fragment, $paths );
+			}
+
+			// Verify deactivation stops routes (503 for admin, false for public).
+			$admin_def  = null;
+			$public_def = null;
+			foreach ( $definitions as $definition ) {
+				if ( '/admin/didar/settings' === $definition->route() && null === $admin_def ) {
+					$admin_def = $definition;
+				}
+				if ( '/services' === $definition->route() && null === $public_def ) {
+					$public_def = $definition;
+				}
+			}
+
+			$this->assertNotNull( $admin_def );
+			$this->assertNotNull( $public_def );
+
+			$plugin->handle_deactivation();
+			$public_perm = $public_def->permission_callback();
+			$this->assertFalse( $public_perm() );
+
+			$admin_perm = $admin_def->permission_callback();
+			try {
+				$admin_perm();
+				$this->fail( 'Expected 503 RuntimeException for deactivated admin route.' );
+			} catch ( RuntimeException $exception ) {
+				$this->assertSame( 503, $exception->getCode() );
+			}
+
+			// Reactivating restores active state and shortcode enforces PublicReadinessGate lazily.
+			$plugin->lifecycle()->activate();
+			$shortcode_html = $plugin->booking_shortcode()->render( [ 'locale' => 'fa' ] );
+			$this->assertStringContainsString( 'mc-public-booking-unavailable', $shortcode_html );
+			$this->assertStringContainsString( 'dir="rtl"', $shortcode_html );
+			$this->assertStringNotContainsString( 'mc-public-booking-root', $shortcode_html );
 		} finally {
 			if ( null === $previous_wpdb ) {
 				unset( $GLOBALS['wpdb'] );

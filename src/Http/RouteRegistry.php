@@ -43,14 +43,34 @@ final class RouteRegistry {
 	private array $routes = [];
 
 	/**
+	 * Optional lazy route registrar callback invoked on first active register_routes().
+	 *
+	 * @var callable|null
+	 */
+	private $lazy_registrar;
+
+	/**
+	 * Whether the lazy registrar has completed route registration.
+	 *
+	 * @var bool
+	 */
+	private bool $lazy_loaded = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param CapabilityGuard $capability_guard Capability guard for admin routes.
 	 * @param callable        $active_check     Callable returning bool indicating active plugin state.
+	 * @param callable|null   $lazy_registrar   Optional lazy registrar callback receiving RouteRegistry.
 	 */
-	public function __construct( CapabilityGuard $capability_guard, callable $active_check ) {
+	public function __construct(
+		CapabilityGuard $capability_guard,
+		callable $active_check,
+		?callable $lazy_registrar = null
+	) {
 		$this->capability_guard = $capability_guard;
 		$this->active_check     = $active_check;
+		$this->lazy_registrar   = $lazy_registrar;
 	}
 
 	/**
@@ -142,6 +162,26 @@ final class RouteRegistry {
 	}
 
 	/**
+	 * Invokes the optional lazy registrar once while the plugin is active.
+	 *
+	 * @return void
+	 */
+	public function ensure_routes_loaded(): void {
+		if ( $this->lazy_loaded || null === $this->lazy_registrar ) {
+			return;
+		}
+
+		if ( ! (bool) ( $this->active_check )() ) {
+			return;
+		}
+
+		$result = ( $this->lazy_registrar )( $this );
+		if ( false !== $result ) {
+			$this->lazy_loaded = true;
+		}
+	}
+
+	/**
 	 * Registers configured routes with WordPress REST API on rest_api_init when active.
 	 *
 	 * @return void
@@ -150,6 +190,8 @@ final class RouteRegistry {
 		if ( ! (bool) ( $this->active_check )() ) {
 			return;
 		}
+
+		$this->ensure_routes_loaded();
 
 		if ( [] === $this->routes || ! function_exists( 'register_rest_route' ) ) {
 			return;

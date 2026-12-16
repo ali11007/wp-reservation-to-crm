@@ -231,5 +231,27 @@ final class PublicBookingShortcodeTest extends TestCase {
 		$inactive_html      = $inactive_shortcode->render( [ 'locale' => 'en' ] );
 		$this->assertStringContainsString( 'mc-public-booking-unavailable', $inactive_html );
 		$this->assertStringNotContainsString( 'data-mc-booking-config', $inactive_html );
+
+		// Lazy readiness gate resolver is not called during construction and is cached after first render().
+		$resolver_calls = 0;
+		$lazy_shortcode = new BookingShortcode(
+			$assets,
+			static function (): bool {
+				return true;
+			},
+			null,
+			static function () use ( &$resolver_calls, $gate ): PublicReadinessGate {
+				++$resolver_calls;
+
+				return $gate;
+			}
+		);
+		$this->assertSame( 0, $resolver_calls );
+
+		$lazy_html_first  = $lazy_shortcode->render( [ 'locale' => 'en' ] );
+		$lazy_html_second = $lazy_shortcode->render( [ 'locale' => 'fa' ] );
+		$this->assertSame( 1, $resolver_calls );
+		$this->assertStringContainsString( 'mc-public-booking-unavailable', $lazy_html_first );
+		$this->assertStringContainsString( 'mc-public-booking-unavailable', $lazy_html_second );
 	}
 }

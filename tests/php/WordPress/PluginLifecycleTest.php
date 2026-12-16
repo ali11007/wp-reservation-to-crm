@@ -107,8 +107,44 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			$plugin->assets()->register_public_assets();
 			$plugin->assets()->register_admin_assets();
 
-			foreach ( array_keys( $server->get_routes() ) as $route ) {
-				$this->assertNotSame( 0, strpos( $route, '/' . RouteRegistry::REST_NAMESPACE ), 'No plugin REST routes should be exposed before controllers exist.' );
+			$this->assertSame( $queries_before, $wpdb->num_queries, 'Plugin REST registration and asset registration must not perform database queries.' );
+
+			$registered_routes = array_keys( $server->get_routes() );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/didar/settings', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/admin/maintenance/diagnostics', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/services', $registered_routes );
+			$this->assertContains( '/' . RouteRegistry::REST_NAMESPACE . '/bookings', $registered_routes );
+
+			$prev_https             = $_SERVER['HTTPS'] ?? null;
+			$prev_origin            = $_SERVER['HTTP_ORIGIN'] ?? null;
+			$_SERVER['HTTPS']       = 'on';
+			$_SERVER['HTTP_ORIGIN'] = home_url();
+
+			try {
+				wp_set_current_user( 0 );
+				$anon_admin_res = $server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . '/admin/didar/settings' ) );
+				$this->assertSame( 401, $anon_admin_res->get_status() );
+
+				$subscriber_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+				wp_set_current_user( $subscriber_id );
+				$sub_admin_res = $server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . '/admin/didar/settings' ) );
+				$this->assertSame( 403, $sub_admin_res->get_status() );
+
+				$plugin->handle_deactivation();
+				$inactive_public_res = $server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . '/services' ) );
+				$this->assertSame( 503, $inactive_public_res->get_status() );
+			} finally {
+				if ( null === $prev_https ) {
+					unset( $_SERVER['HTTPS'] );
+				} else {
+					$_SERVER['HTTPS'] = $prev_https;
+				}
+				if ( null === $prev_origin ) {
+					unset( $_SERVER['HTTP_ORIGIN'] );
+				} else {
+					$_SERVER['HTTP_ORIGIN'] = $prev_origin;
+				}
+				$plugin->lifecycle()->activate();
 			}
 
 			$this->assertFalse( wp_script_is( AssetRegistry::PUBLIC_SCRIPT_HANDLE, 'enqueued' ) );
@@ -165,6 +201,10 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			$plugin->handle_activation();
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Allowlisted table name derived from $wpdb->prefix.
 			$this->assertSame( 11, (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$field_map_table}`" ) );
+
+			$shortcode_html = $plugin->booking_shortcode()->render( [ 'locale' => 'en' ] );
+			$this->assertStringContainsString( 'mc-public-booking-unavailable', $shortcode_html );
+			$this->assertStringNotContainsString( 'mc-public-booking-root', $shortcode_html );
 		} finally {
 			remove_action( 'mahan_clinic_booking_versioned_install_check', $listener );
 		}

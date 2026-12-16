@@ -49,20 +49,30 @@ final class BookingShortcode {
 	private ?PublicReadinessGate $readiness_gate;
 
 	/**
+	 * Optional lazy resolver returning ?PublicReadinessGate on shortcode render.
+	 *
+	 * @var callable|null
+	 */
+	private $readiness_gate_resolver;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param AssetRegistry            $assets         Plugin asset registry.
-	 * @param callable                 $active_check   Predicate returning whether the plugin is active.
-	 * @param PublicReadinessGate|null $readiness_gate Optional server-side operational readiness gate.
+	 * @param AssetRegistry            $assets                  Plugin asset registry.
+	 * @param callable                 $active_check            Predicate returning whether the plugin is active.
+	 * @param PublicReadinessGate|null $readiness_gate          Optional server-side operational readiness gate.
+	 * @param callable|null            $readiness_gate_resolver Optional lazy readiness gate resolver.
 	 */
 	public function __construct(
 		AssetRegistry $assets,
 		callable $active_check,
-		?PublicReadinessGate $readiness_gate = null
+		?PublicReadinessGate $readiness_gate = null,
+		?callable $readiness_gate_resolver = null
 	) {
-		$this->assets         = $assets;
-		$this->active_check   = $active_check;
-		$this->readiness_gate = $readiness_gate;
+		$this->assets                  = $assets;
+		$this->active_check            = $active_check;
+		$this->readiness_gate          = $readiness_gate;
+		$this->readiness_gate_resolver = $readiness_gate_resolver;
 	}
 
 	/**
@@ -93,7 +103,8 @@ final class BookingShortcode {
 			return $this->render_unavailable_notice( $locale, $direction );
 		}
 
-		if ( null !== $this->readiness_gate && null !== $this->readiness_gate->check() ) {
+		$gate = $this->resolve_readiness_gate();
+		if ( null !== $gate && null !== $gate->check() ) {
 			return $this->render_unavailable_notice( $locale, $direction );
 		}
 
@@ -217,5 +228,25 @@ final class BookingShortcode {
 		return function_exists( 'rest_url' )
 			? rtrim( (string) rest_url( RouteRegistry::REST_NAMESPACE ), '/' )
 			: $path;
+	}
+
+	/**
+	 * Lazily resolves and caches the optional readiness gate on shortcode render.
+	 *
+	 * @return PublicReadinessGate|null
+	 */
+	private function resolve_readiness_gate(): ?PublicReadinessGate {
+		if ( null !== $this->readiness_gate ) {
+			return $this->readiness_gate;
+		}
+
+		if ( null !== $this->readiness_gate_resolver ) {
+			$resolved = ( $this->readiness_gate_resolver )();
+			if ( $resolved instanceof PublicReadinessGate ) {
+				$this->readiness_gate = $resolved;
+			}
+		}
+
+		return $this->readiness_gate;
 	}
 }

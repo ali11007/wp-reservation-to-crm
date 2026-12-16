@@ -9,7 +9,19 @@ declare( strict_types=1 );
 
 namespace MahanClinic\Booking;
 
+use MahanClinic\Booking\Admin\AdminCalendarAndIncidentRoutes;
+use MahanClinic\Booking\Admin\AdminCatalogSettingsRoutes;
 use MahanClinic\Booking\Admin\AdminSettingsPage;
+use MahanClinic\Booking\Admin\Controller\AdminAssignmentsController;
+use MahanClinic\Booking\Admin\Controller\AdminCalendarController;
+use MahanClinic\Booking\Admin\Controller\AdminCalendarDraftsController;
+use MahanClinic\Booking\Admin\Controller\AdminDidarController;
+use MahanClinic\Booking\Admin\Controller\AdminDoctorsController;
+use MahanClinic\Booking\Admin\Controller\AdminMaintenanceController;
+use MahanClinic\Booking\Admin\Controller\AdminNeedsReviewController;
+use MahanClinic\Booking\Admin\Controller\AdminSchedulingController;
+use MahanClinic\Booking\Admin\Controller\AdminServicesController;
+use MahanClinic\Booking\Admin\Controller\AdminTermsController;
 use MahanClinic\Booking\Booking\BookingApplicationService;
 use MahanClinic\Booking\Booking\BookingDomainServices;
 use MahanClinic\Booking\Booking\Catalog\BookedTombstoneRepository;
@@ -44,7 +56,12 @@ use MahanClinic\Booking\Logging\IncidentLogger;
 use MahanClinic\Booking\Logging\IncidentPurgeMaintenanceJob;
 use MahanClinic\Booking\Logging\WpOptionIncidentStore;
 use MahanClinic\Booking\PublicApi\BookingShortcode;
+use MahanClinic\Booking\PublicApi\Controller\PublicBookingsController;
+use MahanClinic\Booking\PublicApi\Controller\PublicCaptchaController;
+use MahanClinic\Booking\PublicApi\Controller\PublicCatalogAndSlotsController;
+use MahanClinic\Booking\PublicApi\Controller\PublicHoldsController;
 use MahanClinic\Booking\PublicApi\Http\PublicReadinessGate;
+use MahanClinic\Booking\PublicApi\PublicBookingRoutes;
 use MahanClinic\Booking\Support\AssetRegistry;
 use MahanClinic\Booking\Support\Database\Schema\SchemaInstallCheck;
 use MahanClinic\Booking\Support\Database\Schema\SchemaIntrospector;
@@ -252,7 +269,13 @@ final class Plugin {
 		);
 		$this->lifecycle              = new LifecycleManager( $checker, $this->hooks, $recovery_callback, $this->maintenance_registry );
 
-		$this->routes              = new RouteRegistry( $this->capability_guard, $active_check );
+		$this->routes              = new RouteRegistry(
+			$this->capability_guard,
+			$active_check,
+			function ( RouteRegistry $routes ): bool {
+				return $this->register_runtime_routes( $routes );
+			}
+		);
 		$this->assets              = new AssetRegistry(
 			$this->plugin_dir,
 			$this->plugin_url,
@@ -260,7 +283,22 @@ final class Plugin {
 			$active_check
 		);
 		$this->admin_settings_page = new AdminSettingsPage( $this->capability_guard, $this->assets );
-		$this->booking_shortcode   = new BookingShortcode( $this->assets, $active_check );
+		$this->booking_shortcode   = new BookingShortcode(
+			$this->assets,
+			$active_check,
+			null,
+			function (): ?PublicReadinessGate {
+				if ( ! isset( $GLOBALS['wpdb'] ) || ! is_object( $GLOBALS['wpdb'] ) ) {
+					return null;
+				}
+
+				$services = $this->runtime_services();
+
+				return $services['readiness_gate'] instanceof PublicReadinessGate
+					? $services['readiness_gate']
+					: null;
+			}
+		);
 
 		$this->define_hooks();
 	}
@@ -530,6 +568,112 @@ final class Plugin {
 		];
 
 		return $this->runtime_services;
+	}
+
+	/**
+	 * Lazily registers all admin and public REST routes onto RouteRegistry when $wpdb is present.
+	 *
+	 * @param RouteRegistry $routes Target plugin route registry.
+	 * @return bool True when routes were attached; false when deferred due to unavailable $wpdb.
+	 */
+	private function register_runtime_routes( RouteRegistry $routes ): bool {
+		if ( ! isset( $GLOBALS['wpdb'] ) || ! is_object( $GLOBALS['wpdb'] ) ) {
+			return false;
+		}
+
+		$services = $this->runtime_services();
+		$domain   = $services['domain'];
+		$security = $services['security_middleware'];
+
+		( new AdminCatalogSettingsRoutes(
+			$security,
+			new AdminDoctorsController(
+				$security,
+				$domain->doctors(),
+				$domain->catalog_impact()
+			),
+			new AdminServicesController(
+				$security,
+				$domain->services(),
+				$domain->catalog_impact(),
+				$domain->didar_field_maps(),
+				$domain->extra_field_mapping_checker()
+			),
+			new AdminAssignmentsController(
+				$security,
+				$domain->assignments(),
+				$domain->catalog_impact(),
+				$domain->extra_field_mapping_checker()
+			),
+			new AdminTermsController(
+				$security,
+				$domain->booking_terms()
+			),
+			new AdminDidarController(
+				$security,
+				$domain->didar_settings(),
+				$domain->readiness_evaluator(),
+				$domain->didar_field_maps()
+			),
+			new AdminSchedulingController(
+				$security,
+				$domain->scheduling_settings(),
+				$domain->timezone_migration()
+			)
+		) )->register_routes( $routes );
+
+		( new AdminCalendarAndIncidentRoutes(
+			$security,
+			new AdminCalendarController(
+				$security,
+				$domain->doctor_calendar()
+			),
+			new AdminCalendarDraftsController(
+				$security,
+				$domain->calendar_drafts()
+			),
+			new AdminNeedsReviewController(
+				$security,
+				$domain->needs_review_incidents()
+			),
+			new AdminMaintenanceController(
+				$security,
+				$this->maintenance_operations
+			)
+		) )->register_routes( $routes );
+
+		( new PublicBookingRoutes(
+			$security,
+			new PublicCatalogAndSlotsController(
+				$security,
+				$services['readiness_gate'],
+				$domain->services(),
+				$domain->assignments(),
+				$services['booking_terms'],
+				$domain->public_availability(),
+				$services['form_context_manager']
+			),
+			new PublicHoldsController(
+				$security,
+				$services['readiness_gate'],
+				$domain->slot_holds()
+			),
+			new PublicCaptchaController(
+				$security,
+				$services['readiness_gate'],
+				$services['captcha_service']
+			),
+			null,
+			null,
+			null,
+			new PublicBookingsController(
+				$security,
+				$services['readiness_gate'],
+				$services['booking_application']
+			)
+		) )->register_routes( $routes );
+
+		return true;
 	}
 
 	/**
