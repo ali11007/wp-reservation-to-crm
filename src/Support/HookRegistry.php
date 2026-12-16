@@ -59,7 +59,16 @@ final class HookRegistry {
 	 */
 	public function register(): void {
 		if ( $this->registered ) {
-			return;
+			if ( [] === $this->actions || ! function_exists( 'has_action' ) ) {
+				return;
+			}
+
+			$first = $this->actions[0];
+			if ( false !== has_action( $first['hook'], $first['callback'] ) ) {
+				return;
+			}
+
+			$this->registered = false;
 		}
 
 		if ( function_exists( 'add_action' ) ) {

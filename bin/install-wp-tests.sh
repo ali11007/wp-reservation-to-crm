@@ -20,21 +20,30 @@ WP_TESTS_DIR=${WP_TESTS_DIR-$TMPDIR/wordpress-tests-lib}
 WP_CORE_DIR=${WP_CORE_DIR-$TMPDIR/wordpress}
 
 download() {
-	if [ "$(which curl)" ]; then
-		curl -sSL "$1" > "$2"
-	elif [ "$(which wget)" ]; then
-		wget -nv -O "$2" "$1"
+	local url=$1
+	local dest=$2
+
+	if command -v curl >/dev/null 2>&1; then
+		if ! curl -fsSL --retry 3 --retry-delay 2 "$url" -o "$dest"; then
+			rm -f "$dest"
+			return 1
+		fi
+	elif command -v wget >/dev/null 2>&1; then
+		if ! wget -nv -O "$dest" "$url"; then
+			rm -f "$dest"
+			return 1
+		fi
 	else
 		echo "Neither curl nor wget is available." >&2
-		exit 1
+		return 1
 	fi
 }
 
 if [[ $WP_VERSION =~ ^[0-9]+\.[0-9]+$ ]]; then
 	WP_TESTS_TAG="branches/$WP_VERSION"
-elif [[ $WP_VERSION =~ [0-9]+\.[0-9]+\.[0-9]+ ]]; then
-	if [[ $WP_VERSION =~ [0-9]+\.[0-9]+\.[0] ]]; then
-		WP_TESTS_TAG="tags/${WP_VERSION%??}"
+elif [[ $WP_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+	if [[ $WP_VERSION =~ ^([0-9]+\.[0-9]+)\.0$ ]]; then
+		WP_TESTS_TAG="tags/${BASH_REMATCH[1]}"
 	else
 		WP_TESTS_TAG="tags/$WP_VERSION"
 	fi
@@ -67,10 +76,17 @@ install_wp() {
 	else
 		if [ "$WP_VERSION" == "latest" ]; then
 			archive_url="https://wordpress.org/latest.tar.gz"
+			download "$archive_url" "$TMPDIR/wordpress.tar.gz"
 		else
 			archive_url="https://wordpress.org/wordpress-${WP_VERSION}.tar.gz"
+			if ! download "$archive_url" "$TMPDIR/wordpress.tar.gz"; then
+				if [[ $WP_VERSION =~ ^([0-9]+\.[0-9]+)\.0$ ]]; then
+					download "https://wordpress.org/wordpress-${BASH_REMATCH[1]}.tar.gz" "$TMPDIR/wordpress.tar.gz"
+				else
+					return 1
+				fi
+			fi
 		fi
-		download "$archive_url" "$TMPDIR/wordpress.tar.gz"
 		tar --strip-components=1 -zxmf "$TMPDIR/wordpress.tar.gz" -C "$WP_CORE_DIR"
 		rm -f "$TMPDIR/wordpress.tar.gz"
 	fi
@@ -80,15 +96,29 @@ install_test_suite() {
 	if [ ! -d "$WP_TESTS_DIR/includes" ]; then
 		mkdir -p "$WP_TESTS_DIR"
 		local repo_ref
+		local downloaded=false
 		if [[ $WP_TESTS_TAG == "trunk" ]]; then
-			repo_ref="trunk"
+			download "https://github.com/WordPress/wordpress-develop/archive/refs/heads/trunk.tar.gz" "$TMPDIR/wp-develop.tar.gz" && downloaded=true
 		elif [[ $WP_TESTS_TAG == branches/* ]]; then
 			repo_ref="${WP_TESTS_TAG#branches/}"
+			download "https://github.com/WordPress/wordpress-develop/archive/refs/heads/${repo_ref}.tar.gz" "$TMPDIR/wp-develop.tar.gz" && downloaded=true
 		else
 			repo_ref="${WP_TESTS_TAG#tags/}"
+			if download "https://github.com/WordPress/wordpress-develop/archive/refs/tags/${repo_ref}.tar.gz" "$TMPDIR/wp-develop.tar.gz"; then
+				downloaded=true
+			elif [[ $repo_ref =~ ^[0-9]+\.[0-9]+$ ]] && download "https://github.com/WordPress/wordpress-develop/archive/refs/tags/${repo_ref}.0.tar.gz" "$TMPDIR/wp-develop.tar.gz"; then
+				downloaded=true
+			elif download "https://github.com/WordPress/wordpress-develop/archive/refs/heads/${repo_ref}.tar.gz" "$TMPDIR/wp-develop.tar.gz"; then
+				downloaded=true
+			fi
 		fi
-		download "https://github.com/WordPress/wordpress-develop/archive/refs/tags/${repo_ref}.tar.gz" "$TMPDIR/wp-develop.tar.gz" || \
-			download "https://github.com/WordPress/wordpress-develop/archive/refs/heads/${repo_ref}.tar.gz" "$TMPDIR/wp-develop.tar.gz"
+
+		if [ "$downloaded" != "true" ]; then
+			echo "Unable to download WordPress test suite for ${WP_TESTS_TAG}." >&2
+			exit 1
+		fi
+
+		rm -rf "$TMPDIR/wp-develop-extract"
 		mkdir -p "$TMPDIR/wp-develop-extract"
 		tar --strip-components=1 -zxmf "$TMPDIR/wp-develop.tar.gz" -C "$TMPDIR/wp-develop-extract"
 		cp -R "$TMPDIR/wp-develop-extract/tests/phpunit/includes" "$WP_TESTS_DIR/"

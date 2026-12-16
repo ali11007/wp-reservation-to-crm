@@ -66,6 +66,9 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 	public function test_plugin_loads_without_side_effects_on_ordinary_requests(): void {
 		global $wpdb;
 
+		wp_scripts();
+		wp_styles();
+
 		$queries_before = $wpdb->num_queries;
 
 		$isolated_plugin = new Plugin(
@@ -213,7 +216,7 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 
 			$server                    = new WP_REST_Server();
 			$GLOBALS['wp_rest_server'] = $server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Required to isolate WP_REST_Server in test.
-			$registry->register_routes();
+			$this->register_routes_on_rest_api_init( $registry, $server );
 
 			$response_before = $server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . $test_route ) );
 			$this->assertSame( 200, $response_before->get_status() );
@@ -239,8 +242,7 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			// A fresh REST server after deactivation registers zero plugin routes.
 			$fresh_server              = new WP_REST_Server();
 			$GLOBALS['wp_rest_server'] = $fresh_server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Required to isolate WP_REST_Server in test.
-			$registry->register_routes();
-			do_action( 'rest_api_init', $fresh_server );
+			$this->register_routes_on_rest_api_init( $registry, $fresh_server );
 			foreach ( array_keys( $fresh_server->get_routes() ) as $route ) {
 				$this->assertNotSame( 0, strpos( $route, '/' . RouteRegistry::REST_NAMESPACE ) );
 			}
@@ -280,7 +282,7 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 		$previous_server           = $GLOBALS['wp_rest_server'] ?? null;
 		$server                    = new WP_REST_Server();
 		$GLOBALS['wp_rest_server'] = $server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Required to isolate WP_REST_Server in test.
-		$registry->register_routes();
+		$this->register_routes_on_rest_api_init( $registry, $server );
 
 		try {
 			// 1. Anonymous user -> 401.
@@ -384,5 +386,23 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 		$this->assertFalse( Uninstaller::can_uninstall() );
 		$this->expectException( InstallationException::class );
 		Uninstaller::uninstall();
+	}
+
+	/**
+	 * Registers routes on an isolated WP_REST_Server inside rest_api_init.
+	 *
+	 * @param RouteRegistry  $registry Route registry under test.
+	 * @param WP_REST_Server $server   Isolated REST server instance.
+	 * @return void
+	 */
+	private function register_routes_on_rest_api_init( RouteRegistry $registry, WP_REST_Server $server ): void {
+		$callback = [ $registry, 'register_routes' ];
+		add_action( 'rest_api_init', $callback );
+
+		try {
+			do_action( 'rest_api_init', $server );
+		} finally {
+			remove_action( 'rest_api_init', $callback );
+		}
 	}
 }
