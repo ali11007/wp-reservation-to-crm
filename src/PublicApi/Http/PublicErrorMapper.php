@@ -13,6 +13,7 @@ use InvalidArgumentException;
 use MahanClinic\Booking\Booking\Availability\PublicAvailabilityException;
 use MahanClinic\Booking\Booking\Catalog\CatalogValidationException;
 use MahanClinic\Booking\Booking\Slots\SlotHoldException;
+use MahanClinic\Booking\Support\Database\UtcSessionException;
 use MahanClinic\Booking\Support\Localization;
 use MahanClinic\Booking\Support\SafeErrorEnvelope;
 use MahanClinic\Booking\Support\Time\TimezoneConfigurationException;
@@ -91,6 +92,10 @@ final class PublicErrorMapper {
 				Localization::translate( 'Invalid request parameters.' ),
 				400
 			);
+		}
+
+		if ( $exception instanceof UtcSessionException ) {
+			return SafeErrorEnvelope::from_throwable( $exception );
 		}
 
 		return SafeErrorEnvelope::from_throwable( $exception );

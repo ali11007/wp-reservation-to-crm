@@ -63,6 +63,7 @@ use MahanClinic\Booking\PublicApi\Controller\PublicHoldsController;
 use MahanClinic\Booking\PublicApi\Http\PublicReadinessGate;
 use MahanClinic\Booking\PublicApi\PublicBookingRoutes;
 use MahanClinic\Booking\Support\AssetRegistry;
+use MahanClinic\Booking\Support\Database\DatabaseConnectionInterface;
 use MahanClinic\Booking\Support\Database\Schema\SchemaInstallCheck;
 use MahanClinic\Booking\Support\Database\Schema\SchemaIntrospector;
 use MahanClinic\Booking\Support\Database\Schema\SchemaMigrator;
@@ -297,6 +298,9 @@ final class Plugin {
 				return $services['readiness_gate'] instanceof PublicReadinessGate
 					? $services['readiness_gate']
 					: null;
+			},
+			function (): void {
+				$this->ensure_runtime_utc_session();
 			}
 		);
 
@@ -495,6 +499,10 @@ final class Plugin {
 		$https_guard          = new HttpsGuard();
 		$origin_guard         = new OriginGuard();
 		$rate_limiter         = new RateLimiter( $rate_limit_store );
+		$utc_guard            = $domain->utc_guard();
+		$session_initializer  = static function () use ( $utc_guard, $connection ): void {
+			$utc_guard->ensure_utc_session( $connection );
+		};
 		$security_middleware  = new RequestSecurityMiddleware(
 			$this->capability_guard,
 			$https_guard,
@@ -502,7 +510,8 @@ final class Plugin {
 			$form_context_manager,
 			$rate_limiter,
 			$captcha_binding,
-			$this->active_check
+			$this->active_check,
+			$session_initializer
 		);
 
 		$didar_http_client   = new WpDidarHttpClient();
@@ -932,6 +941,25 @@ final class Plugin {
 		}
 
 		return $registry;
+	}
+
+	/**
+	 * Establishes and verifies UTC (+00:00) on the active runtime database connection before repository queries run.
+	 *
+	 * @return void
+	 */
+	private function ensure_runtime_utc_session(): void {
+		if ( ! isset( $GLOBALS['wpdb'] ) || ! is_object( $GLOBALS['wpdb'] ) ) {
+			return;
+		}
+
+		$services = $this->runtime_services();
+		$domain   = $services['domain'] ?? null;
+		$conn     = $services['connection'] ?? null;
+
+		if ( $domain instanceof BookingDomainServices && $conn instanceof DatabaseConnectionInterface ) {
+			$domain->utc_guard()->ensure_utc_session( $conn );
+		}
 	}
 
 	/**

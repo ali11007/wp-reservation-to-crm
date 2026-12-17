@@ -13,6 +13,7 @@ use MahanClinic\Booking\Booking\Availability\PublicAvailabilityException;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingMaintenanceStore;
 use MahanClinic\Booking\Booking\Scheduling\SchedulingSettingsRepository;
 use MahanClinic\Booking\Didar\FieldMap\IntegrationReadinessEvaluator;
+use MahanClinic\Booking\Support\Database\UtcSessionException;
 use MahanClinic\Booking\Support\SafeErrorEnvelope;
 use MahanClinic\Booking\Support\Time\TimezoneAuthority;
 use MahanClinic\Booking\Support\Time\TimezoneConfigurationException;
@@ -110,6 +111,8 @@ final class PublicReadinessGate {
 		} catch ( PublicAvailabilityException $exception ) {
 			return $exception->to_safe_envelope();
 		} catch ( TimezoneConfigurationException $exception ) {
+			return PublicErrorMapper::to_envelope( $exception );
+		} catch ( UtcSessionException $exception ) {
 			return PublicErrorMapper::to_envelope( $exception );
 		}
 	}

@@ -245,6 +245,21 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			try {
 				do_action( 'rest_api_init', $rest_server );
 				wp_set_current_user( $admin_id );
+
+				$admin_get_routes = [
+					'/admin/terms',
+					'/admin/scheduling',
+					'/admin/didar/settings',
+					'/admin/didar/readiness',
+					'/admin/didar/field-maps',
+				];
+				foreach ( $admin_get_routes as $route_path ) {
+					$wpdb->query( "SET time_zone = '+03:30'" );
+					$res = $rest_server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . $route_path ) );
+					$this->assertSame( 200, $res->get_status(), "Expected 200 for {$route_path} from a non-UTC session." );
+					$this->assertSame( '+00:00', $wpdb->get_var( 'SELECT @@session.time_zone' ) );
+				}
+
 				$admin_res = $rest_server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . '/admin/didar/settings' ) );
 				$this->assertSame( 200, $admin_res->get_status() );
 				$admin_data = $admin_res->get_data();
@@ -252,9 +267,11 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 				$this->assertArrayHasKey( 'settings', $admin_data );
 				$this->assertFalse( $admin_data['settings']['has_api_key'] );
 
+				$wpdb->query( "SET time_zone = '+03:30'" );
 				wp_set_current_user( 0 );
 				$public_res = $rest_server->dispatch( new WP_REST_Request( 'GET', '/' . RouteRegistry::REST_NAMESPACE . '/services' ) );
 				$this->assertSame( 503, $public_res->get_status() );
+				$this->assertSame( '+00:00', $wpdb->get_var( 'SELECT @@session.time_zone' ) );
 			} finally {
 				$GLOBALS['wp_rest_server'] = $previous_server; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores WP_REST_Server after test isolation.
 				if ( null === $prev_https ) {

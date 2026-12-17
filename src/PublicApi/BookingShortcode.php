@@ -12,6 +12,7 @@ namespace MahanClinic\Booking\PublicApi;
 use MahanClinic\Booking\Http\RouteRegistry;
 use MahanClinic\Booking\PublicApi\Http\PublicReadinessGate;
 use MahanClinic\Booking\Support\AssetRegistry;
+use MahanClinic\Booking\Support\Database\UtcSessionException;
 use MahanClinic\Booking\Support\Escaping;
 use MahanClinic\Booking\Support\Localization;
 
@@ -56,23 +57,33 @@ final class BookingShortcode {
 	private $readiness_gate_resolver;
 
 	/**
+	 * Optional per-render UTC database session initializer invoked before readiness evaluation.
+	 *
+	 * @var callable|null
+	 */
+	private $session_initializer;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param AssetRegistry            $assets                  Plugin asset registry.
 	 * @param callable                 $active_check            Predicate returning whether the plugin is active.
 	 * @param PublicReadinessGate|null $readiness_gate          Optional server-side operational readiness gate.
 	 * @param callable|null            $readiness_gate_resolver Optional lazy readiness gate resolver.
+	 * @param callable|null            $session_initializer     Optional per-render UTC session initializer.
 	 */
 	public function __construct(
 		AssetRegistry $assets,
 		callable $active_check,
 		?PublicReadinessGate $readiness_gate = null,
-		?callable $readiness_gate_resolver = null
+		?callable $readiness_gate_resolver = null,
+		?callable $session_initializer = null
 	) {
 		$this->assets                  = $assets;
 		$this->active_check            = $active_check;
 		$this->readiness_gate          = $readiness_gate;
 		$this->readiness_gate_resolver = $readiness_gate_resolver;
+		$this->session_initializer     = $session_initializer;
 	}
 
 	/**
@@ -104,8 +115,20 @@ final class BookingShortcode {
 		}
 
 		$gate = $this->resolve_readiness_gate();
-		if ( null !== $gate && null !== $gate->check() ) {
-			return $this->render_unavailable_notice( $locale, $direction );
+		if ( null !== $gate ) {
+			try {
+				if ( null !== $this->session_initializer ) {
+					( $this->session_initializer )();
+				}
+
+				if ( null !== $gate->check() ) {
+					return $this->render_unavailable_notice( $locale, $direction );
+				}
+			} catch ( UtcSessionException $exception ) {
+				unset( $exception );
+
+				return $this->render_unavailable_notice( $locale, $direction );
+			}
 		}
 
 		$this->assets->enqueue_public_assets();

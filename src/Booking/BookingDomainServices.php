@@ -162,6 +162,13 @@ final class BookingDomainServices {
 	private NeedsReviewIncidentService $needs_review_incidents;
 
 	/**
+	 * UTC session guard.
+	 *
+	 * @var UtcSessionGuard
+	 */
+	private UtcSessionGuard $utc_guard;
+
+	/**
 	 * Non-secret plugin configuration.
 	 *
 	 * @var NonSecretConfig
@@ -309,6 +316,7 @@ final class BookingDomainServices {
 			$capability_guard
 		);
 
+		$this->utc_guard                      = $utc_guard;
 		$this->config                         = $resolved_config;
 		$this->timezone_authority             = $timezone_authority;
 		$this->maintenance_store              = $resolved_maintenance;
@@ -636,6 +644,15 @@ final class BookingDomainServices {
 	 */
 	public function needs_review_incidents(): NeedsReviewIncidentService {
 		return $this->needs_review_incidents;
+	}
+
+	/**
+	 * Returns shared UTC database session guard.
+	 *
+	 * @return UtcSessionGuard
+	 */
+	public function utc_guard(): UtcSessionGuard {
+		return $this->utc_guard;
 	}
 
 	/**

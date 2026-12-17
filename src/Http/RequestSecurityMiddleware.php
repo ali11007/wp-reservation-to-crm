@@ -69,6 +69,13 @@ final class RequestSecurityMiddleware {
 	private $active_check;
 
 	/**
+	 * Optional callback invoked after authorization succeeds and before an endpoint handler runs.
+	 *
+	 * @var callable|null
+	 */
+	private $session_initializer;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param CapabilityGuard              $capability_guard     Capability guard.
@@ -78,6 +85,7 @@ final class RequestSecurityMiddleware {
 	 * @param RateLimiter                  $rate_limiter         Rate limiter.
 	 * @param CaptchaBindingInterface|null $captcha_binding      Single-use CAPTCHA verifier.
 	 * @param callable|null                $active_check         Optional plugin active-state callback.
+	 * @param callable|null                $session_initializer  Optional per-request session initializer run after authorization.
 	 */
 	public function __construct(
 		CapabilityGuard $capability_guard,
@@ -86,7 +94,8 @@ final class RequestSecurityMiddleware {
 		FormContextManager $form_context_manager,
 		RateLimiter $rate_limiter,
 		?CaptchaBindingInterface $captcha_binding = null,
-		?callable $active_check = null
+		?callable $active_check = null,
+		?callable $session_initializer = null
 	) {
 		$this->capability_guard     = $capability_guard;
 		$this->https_guard          = $https_guard;
@@ -95,6 +104,7 @@ final class RequestSecurityMiddleware {
 		$this->rate_limiter         = $rate_limiter;
 		$this->captcha_binding      = $captcha_binding;
 		$this->active_check         = $active_check;
+		$this->session_initializer  = $session_initializer;
 	}
 
 	/**
@@ -211,6 +221,10 @@ final class RequestSecurityMiddleware {
 
 				if ( $outcome instanceof SafeErrorEnvelope ) {
 					return $this->to_boundary_error( $outcome );
+				}
+
+				if ( null !== $this->session_initializer ) {
+					( $this->session_initializer )();
 				}
 
 				return $handler( $security_request, $outcome, $request );

@@ -196,7 +196,18 @@ final class BookingCleanupAndRecoveryService {
 	 */
 	public function recover_expired_commit_leases( int $batch_limit = self::DEFAULT_BATCH_LIMIT ): CommitRecoveryResult {
 		$this->assert_batch_limit( $batch_limit );
+		$this->utc_guard->ensure_utc_session( $this->connection );
 
+		return $this->execute_recover_expired_commit_leases( $batch_limit );
+	}
+
+	/**
+	 * Internal commit-lease recovery implementation assuming caller already established UTC session.
+	 *
+	 * @param int $batch_limit Bounded batch size (>= 1).
+	 * @return CommitRecoveryResult
+	 */
+	private function execute_recover_expired_commit_leases( int $batch_limit ): CommitRecoveryResult {
 		$tz_diag       = $this->evaluate_and_log_timezone_diagnostic( false );
 		$site_timezone = $tz_diag['site_timezone'];
 
@@ -270,7 +281,18 @@ final class BookingCleanupAndRecoveryService {
 	 */
 	public function cleanup_expired_holds_batch( int $batch_limit = self::DEFAULT_BATCH_LIMIT ): int {
 		$this->assert_batch_limit( $batch_limit );
+		$this->utc_guard->ensure_utc_session( $this->connection );
 
+		return $this->execute_cleanup_expired_holds_batch( $batch_limit );
+	}
+
+	/**
+	 * Internal expired-holds cleanup implementation assuming caller already established UTC session.
+	 *
+	 * @param int $batch_limit Bounded batch size (>= 1).
+	 * @return int Number of expired holds deleted.
+	 */
+	private function execute_cleanup_expired_holds_batch( int $batch_limit ): int {
 		$utc_override  = $this->utc_override_or_null();
 		$candidate_ids = $this->holds->find_expired_hold_slot_ids( $batch_limit, $utc_override );
 		if ( [] === $candidate_ids ) {
@@ -317,7 +339,18 @@ final class BookingCleanupAndRecoveryService {
 	 */
 	public function cleanup_orphan_contexts_batch( int $batch_limit = self::DEFAULT_BATCH_LIMIT ): int {
 		$this->assert_batch_limit( $batch_limit );
+		$this->utc_guard->ensure_utc_session( $this->connection );
 
+		return $this->execute_cleanup_orphan_contexts_batch( $batch_limit );
+	}
+
+	/**
+	 * Internal orphan-contexts cleanup implementation assuming caller already established UTC session.
+	 *
+	 * @param int $batch_limit Bounded batch size (>= 1).
+	 * @return int Number of orphan contexts deleted.
+	 */
+	private function execute_cleanup_orphan_contexts_batch( int $batch_limit ): int {
 		$candidate_hashes = $this->contexts->find_orphan_context_hashes( $batch_limit );
 		if ( [] === $candidate_hashes ) {
 			return 0;
@@ -384,7 +417,18 @@ final class BookingCleanupAndRecoveryService {
 	 */
 	public function cleanup_past_slots_batch( int $batch_limit = self::DEFAULT_BATCH_LIMIT ): int {
 		$this->assert_batch_limit( $batch_limit );
+		$this->utc_guard->ensure_utc_session( $this->connection );
 
+		return $this->execute_cleanup_past_slots_batch( $batch_limit );
+	}
+
+	/**
+	 * Internal past-slots cleanup implementation assuming caller already established UTC session.
+	 *
+	 * @param int $batch_limit Bounded batch size (>= 1).
+	 * @return int Number of past slots deleted.
+	 */
+	private function execute_cleanup_past_slots_batch( int $batch_limit ): int {
 		$utc_override  = $this->utc_override_or_null();
 		$candidate_ids = $this->slots->find_past_slot_ids( $batch_limit, $utc_override );
 		if ( [] === $candidate_ids ) {
@@ -462,13 +506,24 @@ final class BookingCleanupAndRecoveryService {
 	 */
 	public function run_cleanup_batch( int $batch_limit = self::DEFAULT_BATCH_LIMIT ): CleanupBatchResult {
 		$this->assert_batch_limit( $batch_limit );
+		$this->utc_guard->ensure_utc_session( $this->connection );
 
+		return $this->execute_run_cleanup_batch( $batch_limit );
+	}
+
+	/**
+	 * Internal bounded cleanup pass assuming caller already established UTC session.
+	 *
+	 * @param int $batch_limit Bounded batch size per category (>= 1).
+	 * @return CleanupBatchResult
+	 */
+	private function execute_run_cleanup_batch( int $batch_limit ): CleanupBatchResult {
 		$tz_diag = $this->evaluate_and_log_timezone_diagnostic( true );
 
-		$expired_holds   = $this->cleanup_expired_holds_batch( $batch_limit );
-		$orphan_contexts = $this->cleanup_orphan_contexts_batch( $batch_limit );
+		$expired_holds   = $this->execute_cleanup_expired_holds_batch( $batch_limit );
+		$orphan_contexts = $this->execute_cleanup_orphan_contexts_batch( $batch_limit );
 		$expired_drafts  = $this->cleanup_expired_drafts_batch( $batch_limit );
-		$past_slots      = $this->cleanup_past_slots_batch( $batch_limit );
+		$past_slots      = $this->execute_cleanup_past_slots_batch( $batch_limit );
 		$past_tombstones = $this->cleanup_past_tombstones_batch( $batch_limit );
 
 		$has_more = $expired_holds >= $batch_limit
@@ -500,9 +555,10 @@ final class BookingCleanupAndRecoveryService {
 	 */
 	public function run_recovery_and_cleanup_batch( int $batch_limit = self::DEFAULT_BATCH_LIMIT ): array {
 		$this->assert_batch_limit( $batch_limit );
+		$this->utc_guard->ensure_utc_session( $this->connection );
 
-		$recovery = $this->recover_expired_commit_leases( $batch_limit );
-		$cleanup  = $this->run_cleanup_batch( $batch_limit );
+		$recovery = $this->execute_recover_expired_commit_leases( $batch_limit );
+		$cleanup  = $this->execute_run_cleanup_batch( $batch_limit );
 
 		return [
 			'recovery' => $recovery,
@@ -533,12 +589,14 @@ final class BookingCleanupAndRecoveryService {
 			throw new SlotStateException( 'Reactivation recovery max passes must be at least 1.' );
 		}
 
+		$this->utc_guard->ensure_utc_session( $this->connection );
+
 		$recovered_slot_ids = [];
 		$passes             = 0;
 
 		for ( $pass = 0; $pass < $max_passes; $pass++ ) {
 			++$passes;
-			$result = $this->recover_expired_commit_leases( $batch_limit );
+			$result = $this->execute_recover_expired_commit_leases( $batch_limit );
 			foreach ( $result->recovered_slot_ids() as $slot_id ) {
 				$recovered_slot_ids[] = $slot_id;
 			}
@@ -548,7 +606,7 @@ final class BookingCleanupAndRecoveryService {
 			}
 		}
 
-		$cleanup = $this->run_cleanup_batch( $batch_limit );
+		$cleanup = $this->execute_run_cleanup_batch( $batch_limit );
 
 		return [
 			'recovery_passes'    => $passes,

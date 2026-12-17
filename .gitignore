@@ -16,3 +16,5 @@ composer.phar
 .env
 .env.local
 .DS_Store
+
+.idea/

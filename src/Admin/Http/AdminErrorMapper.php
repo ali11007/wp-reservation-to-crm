@@ -19,6 +19,7 @@ use MahanClinic\Booking\Booking\Scheduling\TimezoneMigrationException;
 use MahanClinic\Booking\Booking\Slots\NeedsReviewFinalizationException;
 use MahanClinic\Booking\Didar\FieldMap\DidarFieldMapException;
 use MahanClinic\Booking\Didar\Settings\DidarSettingsException;
+use MahanClinic\Booking\Support\Database\UtcSessionException;
 use MahanClinic\Booking\Support\SafeErrorEnvelope;
 use MahanClinic\Booking\Support\Time\TimeException;
 use MahanClinic\Booking\Support\Time\TimezoneConfigurationException;
@@ -157,6 +158,10 @@ final class AdminErrorMapper {
 				$exception->getMessage(),
 				400
 			);
+		}
+
+		if ( $exception instanceof UtcSessionException ) {
+			return SafeErrorEnvelope::from_throwable( $exception );
 		}
 
 		return SafeErrorEnvelope::internal_error();
