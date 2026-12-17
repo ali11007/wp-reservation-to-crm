@@ -7,6 +7,7 @@ import {
 	useEffect,
 	useState,
 } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
 import { adminRequest } from './api';
 import { LOCALES, validateDoctorForm } from './catalog-validation';
 import { ImpactConfirmationPanel } from './ImpactConfirmationPanel';
@@ -86,7 +87,7 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 		try {
 			if ( ! editingDoctorId ) {
 				await adminRequest( '/doctors', 'POST', validation.payload );
-				setNotice( 'Doctor created.' );
+				setNotice( __( 'Doctor created.', 'mahan-clinic-booking' ) );
 				resetEditor();
 				await load();
 				onCatalogChanged?.();
@@ -121,7 +122,7 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 				'PUT',
 				validation.payload
 			);
-			setNotice( 'Doctor updated.' );
+			setNotice( __( 'Doctor updated.', 'mahan-clinic-booking' ) );
 			if ( result.doctor ) {
 				setForm( {
 					names: { ...result.doctor.names },
@@ -215,7 +216,14 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 				}
 				const holdsCount = outcome.result?.holds_invalidated_count ?? 0;
 				setNotice(
-					`Doctor deactivated (${ holdsCount } active hold(s) invalidated).`
+					sprintf(
+						/* translators: %d: Number of invalidated active holds. */
+						__(
+							'Doctor deactivated (%d active hold(s) invalidated).',
+							'mahan-clinic-booking'
+						),
+						holdsCount
+					)
 				);
 			} else if ( type === 'delete' ) {
 				const outcome = await adminRequest(
@@ -229,7 +237,14 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 				const tombstonesCount =
 					outcome.result?.tombstones_created_count ?? 0;
 				setNotice(
-					`Doctor deleted (${ tombstonesCount } terminal tombstone(s) retained).`
+					sprintf(
+						/* translators: %d: Number of terminal tombstones retained. */
+						__(
+							'Doctor deleted (%d terminal tombstone(s) retained).',
+							'mahan-clinic-booking'
+						),
+						tombstonesCount
+					)
 				);
 			}
 
@@ -246,7 +261,7 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 	return createElement(
 		'div',
 		{ className: 'mc-doctors-manager' },
-		createElement( 'h2', {}, 'Doctors' ),
+		createElement( 'h2', {}, __( 'Doctors', 'mahan-clinic-booking' ) ),
 		createElement( Notice, { message: error } ),
 		createElement( Notice, { message: notice, type: 'success' } ),
 		validationErrors.length > 0 &&
@@ -274,7 +289,9 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 		createElement(
 			'h3',
 			{},
-			editingDoctorId ? 'Edit doctor' : 'Add doctor'
+			editingDoctorId
+				? __( 'Edit doctor', 'mahan-clinic-booking' )
+				: __( 'Add doctor', 'mahan-clinic-booking' )
 		),
 		createElement(
 			'form',
@@ -286,7 +303,11 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 					createElement(
 						'label',
 						{},
-						`Doctor name (${ locale.toUpperCase() }) `,
+						`${ sprintf(
+							/* translators: %s: Uppercase locale code (FA, AR, or EN). */
+							__( 'Doctor name (%s)', 'mahan-clinic-booking' ),
+							locale.toUpperCase()
+						) } `,
 						createElement( 'input', {
 							type: 'text',
 							maxLength: 191,
@@ -319,7 +340,10 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 								is_active: event.target.checked,
 							} ),
 					} ),
-					' Active (eligible for public booking)'
+					` ${ __(
+						'Active (eligible for public booking)',
+						'mahan-clinic-booking'
+					) }`
 				)
 			),
 			createElement(
@@ -332,7 +356,9 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 						type: 'submit',
 						disabled: busy,
 					},
-					editingDoctorId ? 'Save doctor' : 'Create doctor'
+					editingDoctorId
+						? __( 'Save doctor', 'mahan-clinic-booking' )
+						: __( 'Create doctor', 'mahan-clinic-booking' )
 				),
 				editingDoctorId && ' ',
 				editingDoctorId &&
@@ -344,13 +370,21 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 							disabled: busy,
 							onClick: resetEditor,
 						},
-						'Cancel edit'
+						__( 'Cancel edit', 'mahan-clinic-booking' )
 					)
 			)
 		),
-		createElement( 'h3', {}, 'Existing doctors' ),
+		createElement(
+			'h3',
+			{},
+			__( 'Existing doctors', 'mahan-clinic-booking' )
+		),
 		doctors.length === 0
-			? createElement( 'p', {}, 'No doctors configured yet.' )
+			? createElement(
+					'p',
+					{},
+					__( 'No doctors configured yet.', 'mahan-clinic-booking' )
+			  )
 			: createElement(
 					'table',
 					{ className: 'widefat striped' },
@@ -360,11 +394,31 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 						createElement(
 							'tr',
 							{},
-							createElement( 'th', {}, 'English' ),
-							createElement( 'th', {}, 'Persian' ),
-							createElement( 'th', {}, 'Arabic' ),
-							createElement( 'th', {}, 'Status' ),
-							createElement( 'th', {}, 'Actions' )
+							createElement(
+								'th',
+								{},
+								__( 'English', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Persian', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Arabic', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Status', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Actions', 'mahan-clinic-booking' )
+							)
 						)
 					),
 					createElement(
@@ -392,7 +446,12 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 								createElement(
 									'td',
 									{},
-									doctor.is_active ? 'Active' : 'Inactive'
+									doctor.is_active
+										? __( 'Active', 'mahan-clinic-booking' )
+										: __(
+												'Inactive',
+												'mahan-clinic-booking'
+										  )
 								),
 								createElement(
 									'td',
@@ -405,7 +464,7 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 											disabled: busy,
 											onClick: () => startEdit( doctor ),
 										},
-										'Edit'
+										__( 'Edit', 'mahan-clinic-booking' )
 									),
 									' ',
 									doctor.is_active &&
@@ -418,7 +477,10 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 												onClick: () =>
 													requestDeactivate( doctor ),
 											},
-											'Deactivate'
+											__(
+												'Deactivate',
+												'mahan-clinic-booking'
+											)
 										),
 									doctor.is_active && ' ',
 									createElement(
@@ -430,7 +492,7 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 											onClick: () =>
 												requestDelete( doctor ),
 										},
-										'Delete'
+										__( 'Delete', 'mahan-clinic-booking' )
 									)
 								)
 							)
@@ -444,7 +506,10 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 				createElement(
 					'h3',
 					{},
-					'Active terminal tombstones (deleted doctors with future bookings)'
+					__(
+						'Active terminal tombstones (deleted doctors with future bookings)',
+						'mahan-clinic-booking'
+					)
 				),
 				createElement(
 					'table',
@@ -455,10 +520,26 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 						createElement(
 							'tr',
 							{},
-							createElement( 'th', {}, 'Doctor' ),
-							createElement( 'th', {}, 'State' ),
-							createElement( 'th', {}, 'Starts (UTC)' ),
-							createElement( 'th', {}, 'Ends (UTC)' )
+							createElement(
+								'th',
+								{},
+								__( 'Doctor', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'State', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Starts (UTC)', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Ends (UTC)', 'mahan-clinic-booking' )
+							)
 						)
 					),
 					createElement(

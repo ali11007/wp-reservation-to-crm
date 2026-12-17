@@ -2,33 +2,34 @@
  * Non-sensitive impact confirmation panel for doctor/service deactivation, deletion, and assignment removal (BR-005/020 / AC-007 / IMP-033).
  */
 import { createElement, useEffect, useState } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
 
-const OPERATION_META = {
+const getOperationMeta = () => ( {
 	doctor_deactivate: {
-		title: 'Confirm doctor deactivation',
-		confirmLabel: 'Confirm deactivation',
+		title: __( 'Confirm doctor deactivation', 'mahan-clinic-booking' ),
+		confirmLabel: __( 'Confirm deactivation', 'mahan-clinic-booking' ),
 	},
 	doctor_delete: {
-		title: 'Confirm doctor deletion',
-		confirmLabel: 'Confirm deletion',
+		title: __( 'Confirm doctor deletion', 'mahan-clinic-booking' ),
+		confirmLabel: __( 'Confirm deletion', 'mahan-clinic-booking' ),
 	},
 	service_deactivate: {
-		title: 'Confirm service deactivation',
-		confirmLabel: 'Confirm deactivation',
+		title: __( 'Confirm service deactivation', 'mahan-clinic-booking' ),
+		confirmLabel: __( 'Confirm deactivation', 'mahan-clinic-booking' ),
 	},
 	service_delete: {
-		title: 'Confirm service deletion',
-		confirmLabel: 'Confirm deletion',
+		title: __( 'Confirm service deletion', 'mahan-clinic-booking' ),
+		confirmLabel: __( 'Confirm deletion', 'mahan-clinic-booking' ),
 	},
 	assignment_remove: {
-		title: 'Confirm assignment removal',
-		confirmLabel: 'Confirm removal',
+		title: __( 'Confirm assignment removal', 'mahan-clinic-booking' ),
+		confirmLabel: __( 'Confirm removal', 'mahan-clinic-booking' ),
 	},
 	service_assignments_sync: {
-		title: 'Confirm assignment removal',
-		confirmLabel: 'Confirm and save service',
+		title: __( 'Confirm assignment removal', 'mahan-clinic-booking' ),
+		confirmLabel: __( 'Confirm and save service', 'mahan-clinic-booking' ),
 	},
-};
+} );
 
 export const ImpactConfirmationPanel = ( {
 	warning,
@@ -46,9 +47,10 @@ export const ImpactConfirmationPanel = ( {
 		return null;
 	}
 
-	const meta = OPERATION_META[ warning.operation ] || {
-		title: 'Confirm catalog impact',
-		confirmLabel: 'Confirm action',
+	const operationMeta = getOperationMeta();
+	const meta = operationMeta[ warning.operation ] || {
+		title: __( 'Confirm catalog impact', 'mahan-clinic-booking' ),
+		confirmLabel: __( 'Confirm action', 'mahan-clinic-booking' ),
 	};
 
 	const canProceed = warning.can_proceed !== false;
@@ -71,67 +73,115 @@ export const ImpactConfirmationPanel = ( {
 			createElement(
 				'li',
 				{},
-				`Active holds to invalidate: ${
+				sprintf(
+					/* translators: %d: Number of active holds that will be invalidated. */
+					__(
+						'Active holds to invalidate: %d',
+						'mahan-clinic-booking'
+					),
 					warning.active_holds_to_invalidate_count ?? 0
-				}`
+				)
 			),
 			createElement(
 				'li',
 				{},
-				`Future booked slots: ${
+				sprintf(
+					/* translators: %d: Number of future booked slots. */
+					__( 'Future booked slots: %d', 'mahan-clinic-booking' ),
 					warning.future_booked_slots_count ?? 0
-				}`
+				)
 			),
 			createElement(
 				'li',
 				{},
-				`Future needs-review slots: ${
+				sprintf(
+					/* translators: %d: Number of future needs-review slots. */
+					__(
+						'Future needs-review slots: %d',
+						'mahan-clinic-booking'
+					),
 					warning.future_needs_review_slots_count ?? 0
-				}`
+				)
 			),
 			( warning.future_in_progress_slots_count ?? 0 ) > 0 &&
 				createElement(
 					'li',
 					{},
-					`Active booking commits in progress: ${ warning.future_in_progress_slots_count }`
+					sprintf(
+						/* translators: %d: Number of active booking commits currently in progress. */
+						__(
+							'Active booking commits in progress: %d',
+							'mahan-clinic-booking'
+						),
+						warning.future_in_progress_slots_count
+					)
 				),
 			showDoctorSlots &&
 				createElement(
 					'li',
 					{},
-					`Future unbooked slots: ${
+					sprintf(
+						/* translators: %d: Number of future unbooked slots. */
+						__(
+							'Future unbooked slots: %d',
+							'mahan-clinic-booking'
+						),
 						warning.future_unbooked_slots_count ?? 0
-					}`
+					)
 				),
 			warning.operation === 'doctor_delete' &&
 				createElement(
 					'li',
 					{},
-					`Immutable terminal tombstones to retain: ${
+					sprintf(
+						/* translators: %d: Number of immutable terminal tombstones retained. */
+						__(
+							'Immutable terminal tombstones to retain: %d',
+							'mahan-clinic-booking'
+						),
 						warning.tombstones_to_create_count ?? 0
-					}`
+					)
 				),
 			( warning.assigned_related_count ?? 0 ) > 0 &&
 				createElement(
 					'li',
 					{},
-					`Related assignments / doctors: ${ warning.assigned_related_count }`
+					sprintf(
+						/* translators: %d: Number of related assignments or doctors. */
+						__(
+							'Related assignments / doctors: %d',
+							'mahan-clinic-booking'
+						),
+						warning.assigned_related_count
+					)
 				)
 		),
 		warning.admin_notification_responsibility &&
 			createElement(
 				'p',
 				{},
-				createElement( 'strong', {}, 'Notification notice: ' ),
-				'Administrators are responsible for notifying affected customers.'
+				createElement(
+					'strong',
+					{},
+					`${ __( 'Notification notice:', 'mahan-clinic-booking' ) } `
+				),
+				__(
+					'Administrators are responsible for notifying affected customers.',
+					'mahan-clinic-booking'
+				)
 			),
 		! canProceed
 			? createElement(
 					'p',
 					{ className: 'mc-impact-blocked' },
-					`Action blocked (${
+					sprintf(
+						/* translators: %s: Blocking reason code. */
+						__(
+							'Action blocked (%s). Wait for active booking commits to complete or recover before retrying.',
+							'mahan-clinic-booking'
+						),
 						warning.blocking_reason || 'booking_in_progress_active'
-					}). Wait for active booking commits to complete or recover before retrying.`
+					)
 			  )
 			: createElement(
 					'p',
@@ -146,7 +196,10 @@ export const ImpactConfirmationPanel = ( {
 							onChange: ( event ) =>
 								setConfirmed( event.target.checked ),
 						} ),
-						' I understand the catalog impact and administrator notification responsibilities.'
+						` ${ __(
+							'I understand the catalog impact and administrator notification responsibilities.',
+							'mahan-clinic-booking'
+						) }`
 					)
 			  ),
 		createElement(
@@ -171,7 +224,7 @@ export const ImpactConfirmationPanel = ( {
 					disabled: busy,
 					onClick: onCancel,
 				},
-				'Cancel'
+				__( 'Cancel', 'mahan-clinic-booking' )
 			)
 		)
 	);

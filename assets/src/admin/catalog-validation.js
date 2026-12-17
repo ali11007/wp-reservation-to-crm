@@ -2,6 +2,8 @@
  * Client-side catalog, eligibility, extra-field, and assignment validation matching IMP-010/011/013/047.
  */
 
+import { __, sprintf } from '@wordpress/i18n';
+
 export const LOCALES = [ 'fa', 'ar', 'en' ];
 export const MAX_TEXT_LENGTH = 191;
 export const ALLOWED_GENDER_RULES = [ 'any', 'male', 'female' ];
@@ -32,36 +34,59 @@ export const RESERVED_FIELD_KEYS = [
 
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
 
-export const validateLocalizedMap = ( names, labelPrefix = 'Name' ) => {
+export const validateLocalizedMap = (
+	names,
+	labelPrefix = __( 'Name', 'mahan-clinic-booking' )
+) => {
 	const errors = {};
 	const normalized = {};
 	const source = names && typeof names === 'object' ? names : {};
 
 	for ( const locale of LOCALES ) {
 		const raw = source[ locale ];
+		const upperLocale = locale.toUpperCase();
 		if ( typeof raw !== 'string' ) {
-			errors[
-				locale
-			] = `${ labelPrefix } (${ locale.toUpperCase() }) is required.`;
+			errors[ locale ] = sprintf(
+				/* translators: 1: Field label prefix, 2: Uppercase locale code. */
+				__( '%1$s (%2$s) is required.', 'mahan-clinic-booking' ),
+				labelPrefix,
+				upperLocale
+			);
 			continue;
 		}
 		if ( CONTROL_CHAR_PATTERN.test( raw ) ) {
-			errors[
-				locale
-			] = `${ labelPrefix } (${ locale.toUpperCase() }) cannot contain control characters.`;
+			errors[ locale ] = sprintf(
+				/* translators: 1: Field label prefix, 2: Uppercase locale code. */
+				__(
+					'%1$s (%2$s) cannot contain control characters.',
+					'mahan-clinic-booking'
+				),
+				labelPrefix,
+				upperLocale
+			);
 			continue;
 		}
 		const trimmed = raw.trim();
 		if ( trimmed.length === 0 ) {
-			errors[
-				locale
-			] = `${ labelPrefix } (${ locale.toUpperCase() }) cannot be empty.`;
+			errors[ locale ] = sprintf(
+				/* translators: 1: Field label prefix, 2: Uppercase locale code. */
+				__( '%1$s (%2$s) cannot be empty.', 'mahan-clinic-booking' ),
+				labelPrefix,
+				upperLocale
+			);
 			continue;
 		}
 		if ( trimmed.length > MAX_TEXT_LENGTH ) {
-			errors[
-				locale
-			] = `${ labelPrefix } (${ locale.toUpperCase() }) cannot exceed ${ MAX_TEXT_LENGTH } characters.`;
+			errors[ locale ] = sprintf(
+				/* translators: 1: Field label prefix, 2: Uppercase locale code, 3: Maximum character count. */
+				__(
+					'%1$s (%2$s) cannot exceed %3$d characters.',
+					'mahan-clinic-booking'
+				),
+				labelPrefix,
+				upperLocale,
+				MAX_TEXT_LENGTH
+			);
 			continue;
 		}
 		normalized[ locale ] = trimmed;
@@ -76,7 +101,10 @@ export const validateLocalizedMap = ( names, labelPrefix = 'Name' ) => {
 
 export const validateDoctorForm = ( form ) => {
 	const errors = [];
-	const localized = validateLocalizedMap( form?.names, 'Doctor name' );
+	const localized = validateLocalizedMap(
+		form?.names,
+		__( 'Doctor name', 'mahan-clinic-booking' )
+	);
 
 	for ( const locale of LOCALES ) {
 		if ( localized.errors[ locale ] ) {
@@ -85,7 +113,12 @@ export const validateDoctorForm = ( form ) => {
 	}
 
 	if ( typeof form?.is_active !== 'boolean' ) {
-		errors.push( 'Doctor active status must be a boolean.' );
+		errors.push(
+			__(
+				'Doctor active status must be a boolean.',
+				'mahan-clinic-booking'
+			)
+		);
 	}
 
 	return {
@@ -111,7 +144,16 @@ export const parseOptionalWholeAge = ( rawValue, fieldLabel ) => {
 		) {
 			return {
 				valid: false,
-				error: `${ fieldLabel } must be a whole number between ${ MIN_ALLOWED_AGE } and ${ MAX_ALLOWED_AGE }.`,
+				error: sprintf(
+					/* translators: 1: Age field label, 2: Minimum age, 3: Maximum age. */
+					__(
+						'%1$s must be a whole number between %2$d and %3$d.',
+						'mahan-clinic-booking'
+					),
+					fieldLabel,
+					MIN_ALLOWED_AGE,
+					MAX_ALLOWED_AGE
+				),
 			};
 		}
 		return { valid: true, value: rawValue };
@@ -125,14 +167,32 @@ export const parseOptionalWholeAge = ( rawValue, fieldLabel ) => {
 		if ( ! /^\d+$/.test( trimmed ) ) {
 			return {
 				valid: false,
-				error: `${ fieldLabel } must be a whole number between ${ MIN_ALLOWED_AGE } and ${ MAX_ALLOWED_AGE }.`,
+				error: sprintf(
+					/* translators: 1: Age field label, 2: Minimum age, 3: Maximum age. */
+					__(
+						'%1$s must be a whole number between %2$d and %3$d.',
+						'mahan-clinic-booking'
+					),
+					fieldLabel,
+					MIN_ALLOWED_AGE,
+					MAX_ALLOWED_AGE
+				),
 			};
 		}
 		const parsed = Number.parseInt( trimmed, 10 );
 		if ( parsed < MIN_ALLOWED_AGE || parsed > MAX_ALLOWED_AGE ) {
 			return {
 				valid: false,
-				error: `${ fieldLabel } must be between ${ MIN_ALLOWED_AGE } and ${ MAX_ALLOWED_AGE }.`,
+				error: sprintf(
+					/* translators: 1: Age field label, 2: Minimum age, 3: Maximum age. */
+					__(
+						'%1$s must be between %2$d and %3$d.',
+						'mahan-clinic-booking'
+					),
+					fieldLabel,
+					MIN_ALLOWED_AGE,
+					MAX_ALLOWED_AGE
+				),
 			};
 		}
 		return { valid: true, value: parsed };
@@ -140,7 +200,16 @@ export const parseOptionalWholeAge = ( rawValue, fieldLabel ) => {
 
 	return {
 		valid: false,
-		error: `${ fieldLabel } must be a whole number between ${ MIN_ALLOWED_AGE } and ${ MAX_ALLOWED_AGE }.`,
+		error: sprintf(
+			/* translators: 1: Age field label, 2: Minimum age, 3: Maximum age. */
+			__(
+				'%1$s must be a whole number between %2$d and %3$d.',
+				'mahan-clinic-booking'
+			),
+			fieldLabel,
+			MIN_ALLOWED_AGE,
+			MAX_ALLOWED_AGE
+		),
 	};
 };
 
@@ -163,7 +232,10 @@ export const validateServiceForm = (
 	mappedExtras = []
 ) => {
 	const errors = [];
-	const localized = validateLocalizedMap( form?.names, 'Service name' );
+	const localized = validateLocalizedMap(
+		form?.names,
+		__( 'Service name', 'mahan-clinic-booking' )
+	);
 
 	for ( const locale of LOCALES ) {
 		if ( localized.errors[ locale ] ) {
@@ -172,7 +244,12 @@ export const validateServiceForm = (
 	}
 
 	if ( typeof form?.is_active !== 'boolean' ) {
-		errors.push( 'Service active status must be a boolean.' );
+		errors.push(
+			__(
+				'Service active status must be a boolean.',
+				'mahan-clinic-booking'
+			)
+		);
 	}
 
 	const genderRule =
@@ -180,15 +257,26 @@ export const validateServiceForm = (
 			? form.gender_rule.trim().toLowerCase()
 			: '';
 	if ( ! ALLOWED_GENDER_RULES.includes( genderRule ) ) {
-		errors.push( 'Gender rule must be one of: any, male, female.' );
+		errors.push(
+			__(
+				'Gender rule must be one of: any, male, female.',
+				'mahan-clinic-booking'
+			)
+		);
 	}
 
-	const minAgeResult = parseOptionalWholeAge( form?.min_age, 'Minimum age' );
+	const minAgeResult = parseOptionalWholeAge(
+		form?.min_age,
+		__( 'Minimum age', 'mahan-clinic-booking' )
+	);
 	if ( ! minAgeResult.valid ) {
 		errors.push( minAgeResult.error );
 	}
 
-	const maxAgeResult = parseOptionalWholeAge( form?.max_age, 'Maximum age' );
+	const maxAgeResult = parseOptionalWholeAge(
+		form?.max_age,
+		__( 'Maximum age', 'mahan-clinic-booking' )
+	);
 	if ( ! maxAgeResult.valid ) {
 		errors.push( maxAgeResult.error );
 	}
@@ -200,7 +288,12 @@ export const validateServiceForm = (
 		maxAgeResult.value !== null &&
 		minAgeResult.value > maxAgeResult.value
 	) {
-		errors.push( 'Minimum age cannot exceed maximum age.' );
+		errors.push(
+			__(
+				'Minimum age cannot exceed maximum age.',
+				'mahan-clinic-booking'
+			)
+		);
 	}
 
 	const rawExtras = Array.isArray( form?.extras ) ? form.extras : [];
@@ -208,35 +301,80 @@ export const validateServiceForm = (
 	const normalizedExtras = [];
 
 	rawExtras.forEach( ( extra, index ) => {
-		const rowLabel = `Extra field #${ index + 1 }`;
+		const rowLabel = sprintf(
+			/* translators: %d: 1-based extra field row number. */
+			__( 'Extra field #%d', 'mahan-clinic-booking' ),
+			index + 1
+		);
 		if ( ! extra || typeof extra !== 'object' ) {
-			errors.push( `${ rowLabel } definition is invalid.` );
+			errors.push(
+				sprintf(
+					/* translators: %s: Extra field row label. */
+					__( '%s definition is invalid.', 'mahan-clinic-booking' ),
+					rowLabel
+				)
+			);
 			return;
 		}
 
 		const type = extra.type ?? 'text';
 		if ( type !== 'text' ) {
-			errors.push( `${ rowLabel } must be text-only (type "text").` );
+			errors.push(
+				sprintf(
+					/* translators: %s: Extra field row label. */
+					__(
+						'%s must be text-only (type "text").',
+						'mahan-clinic-booking'
+					),
+					rowLabel
+				)
+			);
 		}
 
 		const key = typeof extra.key === 'string' ? extra.key.trim() : '';
 		if ( ! EXTRA_KEY_PATTERN.test( key ) ) {
 			errors.push(
-				`${ rowLabel } key must start with a lowercase letter and use 2-64 lowercase letters, digits, or underscores.`
+				sprintf(
+					/* translators: %s: Extra field row label. */
+					__(
+						'%s key must start with a lowercase letter and use 2–64 lowercase letters, digits, or underscores.',
+						'mahan-clinic-booking'
+					),
+					rowLabel
+				)
 			);
 		} else if ( RESERVED_FIELD_KEYS.includes( key ) ) {
 			errors.push(
-				`${ rowLabel } key "${ key }" collides with a reserved booking field.`
+				sprintf(
+					/* translators: 1: Extra field row label, 2: Field key name. */
+					__(
+						'%1$s key "%2$s" collides with a reserved booking field.',
+						'mahan-clinic-booking'
+					),
+					rowLabel,
+					key
+				)
 			);
 		} else if ( seenKeys.has( key ) ) {
-			errors.push( `${ rowLabel } duplicates key "${ key }".` );
+			errors.push(
+				sprintf(
+					/* translators: 1: Extra field row label, 2: Field key name. */
+					__( '%1$s duplicates key "%2$s".', 'mahan-clinic-booking' ),
+					rowLabel,
+					key
+				)
+			);
 		} else {
 			seenKeys.add( key );
 		}
 
 		const labelValidation = validateLocalizedMap(
 			extra.labels,
-			`${ rowLabel } label`
+			sprintf(
+				/* translators: %s: Extra field row label. */
+				__( '%s label', 'mahan-clinic-booking' ),
+				rowLabel
+			)
 		);
 		for ( const locale of LOCALES ) {
 			if ( labelValidation.errors[ locale ] ) {
@@ -245,19 +383,43 @@ export const validateServiceForm = (
 		}
 
 		if ( typeof extra.required !== 'boolean' ) {
-			errors.push( `${ rowLabel } "required" flag must be a boolean.` );
+			errors.push(
+				sprintf(
+					/* translators: %s: Extra field row label. */
+					__(
+						'%s "required" flag must be a boolean.',
+						'mahan-clinic-booking'
+					),
+					rowLabel
+				)
+			);
 		}
 
 		if ( typeof extra.is_public !== 'boolean' ) {
-			errors.push( `${ rowLabel } "is_public" flag must be a boolean.` );
+			errors.push(
+				sprintf(
+					/* translators: %s: Extra field row label. */
+					__(
+						'%s "is_public" flag must be a boolean.',
+						'mahan-clinic-booking'
+					),
+					rowLabel
+				)
+			);
 		} else if (
 			extra.is_public &&
 			! isExtraKeyMappedCompatible( key, mappedExtras )
 		) {
 			errors.push(
-				`${ rowLabel } ("${
-					key || 'unnamed'
-				}") cannot be marked public until a developer maps it to a compatible Didar Deal field.`
+				sprintf(
+					/* translators: 1: Extra field row label, 2: Field key name. */
+					__(
+						'%1$s ("%2$s") cannot be marked public until a developer maps it to a compatible Didar Deal field.',
+						'mahan-clinic-booking'
+					),
+					rowLabel,
+					key || __( 'unnamed', 'mahan-clinic-booking' )
+				)
 			);
 		}
 
@@ -286,24 +448,42 @@ export const validateServiceForm = (
 	const normalizedDoctorIds = [];
 
 	if ( ! rawDoctorIds ) {
-		errors.push( 'Assigned doctors must be a list of doctor IDs.' );
+		errors.push(
+			__(
+				'Assigned doctors must be a list of doctor IDs.',
+				'mahan-clinic-booking'
+			)
+		);
 	} else {
 		for ( const rawId of rawDoctorIds ) {
 			if (
 				typeof rawId !== 'string' ||
 				! UUID_PATTERN.test( rawId.trim() )
 			) {
-				errors.push( 'Each assigned doctor must have a valid UUID.' );
+				errors.push(
+					__(
+						'Each assigned doctor must have a valid UUID.',
+						'mahan-clinic-booking'
+					)
+				);
 				continue;
 			}
 			const canonical = rawId.trim().toLowerCase();
 			if ( seenDoctors.has( canonical ) ) {
-				errors.push( 'Duplicate doctor assignment is not allowed.' );
+				errors.push(
+					__(
+						'Duplicate doctor assignment is not allowed.',
+						'mahan-clinic-booking'
+					)
+				);
 				continue;
 			}
 			if ( ! knownDoctorIds.has( canonical ) ) {
 				errors.push(
-					'Assigned doctor does not exist in clinic catalog.'
+					__(
+						'Assigned doctor does not exist in clinic catalog.',
+						'mahan-clinic-booking'
+					)
 				);
 				continue;
 			}
@@ -313,7 +493,10 @@ export const validateServiceForm = (
 
 		if ( normalizedDoctorIds.length === 0 ) {
 			errors.push(
-				'Each service requires at least one assigned doctor.'
+				__(
+					'Each service requires at least one assigned doctor.',
+					'mahan-clinic-booking'
+				)
 			);
 		}
 	}

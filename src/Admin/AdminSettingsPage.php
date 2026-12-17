@@ -12,7 +12,7 @@ namespace MahanClinic\Booking\Admin;
 use MahanClinic\Booking\Http\CapabilityGuard;
 use MahanClinic\Booking\Http\RouteRegistry;
 use MahanClinic\Booking\Support\AssetRegistry;
-use MahanClinic\Booking\Support\Escaping;
+use MahanClinic\Booking\Support\Localization;
 
 /**
  * Registers and renders the intentionally small, capability-gated settings application shell.
@@ -64,9 +64,11 @@ final class AdminSettingsPage {
 			return;
 		}
 
+		$menu_title = Localization::translate( 'Mahan Clinic Booking' );
+
 		$this->hook_suffix = (string) add_menu_page(
-			'Mahan Clinic Booking',
-			'Mahan Clinic Booking',
+			$menu_title,
+			$menu_title,
 			CapabilityGuard::ADMIN_CAPABILITY,
 			self::PAGE_SLUG,
 			[ $this, 'render_page' ],
@@ -107,11 +109,11 @@ final class AdminSettingsPage {
 		}
 
 		echo '<div class="wrap">';
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaping::html() safely escapes fixed text.
-		echo '<h1>' . Escaping::html( 'Mahan Clinic Booking' ) . '</h1>';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Localization::translate_escaped_html() safely escapes translated text.
+		echo '<h1>' . Localization::translate_escaped_html( 'Mahan Clinic Booking' ) . '</h1>';
 		echo '<div id="mc-booking-settings-admin" aria-live="polite"></div>';
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaping::html() safely escapes fixed text.
-		echo '<noscript><p>' . Escaping::html( 'JavaScript is required to manage booking settings.' ) . '</p></noscript>';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Localization::translate_escaped_html() safely escapes translated text.
+		echo '<noscript><p>' . Localization::translate_escaped_html( 'JavaScript is required to manage booking settings.' ) . '</p></noscript>';
 		echo '</div>';
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON_HEX encoding produces a safe inline-script object containing only REST root and nonce.
 		echo '<script>window.MahanClinicBookingAdmin=' . $json . ';</script>';

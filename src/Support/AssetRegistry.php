@@ -206,6 +206,14 @@ final class AssetRegistry {
 				$asset_ver,
 				true
 			);
+
+			if ( function_exists( 'wp_set_script_translations' ) ) {
+				wp_set_script_translations(
+					$script_handle,
+					Localization::TEXT_DOMAIN,
+					$this->plugin_dir . '/languages'
+				);
+			}
 		}
 
 		if ( is_file( $css_path ) && function_exists( 'wp_register_style' ) ) {
@@ -215,6 +223,10 @@ final class AssetRegistry {
 				[],
 				$asset_ver
 			);
+
+			if ( is_file( $build_dir . '/' . $entry_name . '-rtl.css' ) && function_exists( 'wp_style_add_data' ) ) {
+				wp_style_add_data( $style_handle, 'rtl', 'replace' );
+			}
 		}
 	}
 }

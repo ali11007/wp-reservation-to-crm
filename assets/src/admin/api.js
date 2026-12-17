@@ -2,6 +2,8 @@
  * Shared restricted REST client for administrator endpoints (IMP-032 / IMP-033 / IMP-034 / IMP-047 / IMP-048).
  */
 
+import { __ } from '@wordpress/i18n';
+
 export const getAdminConfig = () => window.MahanClinicBookingAdmin || {};
 
 export const getResponseHeader = ( headers, name ) => {
@@ -42,7 +44,11 @@ export const adminRequestWithMeta = async (
 	const data = await response.json().catch( () => ( {} ) );
 	if ( ! response.ok ) {
 		const error = new Error(
-			data.message || 'The requested change could not be saved.'
+			data.message ||
+				__(
+					'The requested change could not be saved.',
+					'mahan-clinic-booking'
+				)
 		);
 		error.code = data.code || '';
 		error.status = response.status;

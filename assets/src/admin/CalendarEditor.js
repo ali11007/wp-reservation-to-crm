@@ -9,6 +9,7 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
 import { adminRequest, adminRequestWithMeta, getResponseHeader } from './api';
 import {
 	CALENDAR_LOCALES,
@@ -273,8 +274,10 @@ export const CalendarEditor = ( {
 
 				if ( payload.resumed && payload.is_stale ) {
 					setConflictState( {
-						message:
+						message: __(
 							'Resumed private draft is based on an older revision. Reloaded saved calendar is displayed; rebase or discard your draft before saving.',
+							'mahan-clinic-booking'
+						),
 						current_revision: payload.calendar.revision,
 						current_scheduling_revision:
 							payload.calendar.scheduling_revision,
@@ -287,7 +290,10 @@ export const CalendarEditor = ( {
 					computeIsDirty( payload.calendar, initialMap )
 				) {
 					setNotice(
-						'Resumed your private unsaved draft for this browser tab. Public availability remains on the last saved state until you save.'
+						__(
+							'Resumed your private unsaved draft for this browser tab. Public availability remains on the last saved state until you save.',
+							'mahan-clinic-booking'
+						)
 					);
 				}
 			} catch ( loadError ) {
@@ -463,11 +469,26 @@ export const CalendarEditor = ( {
 				const holdsInvalidated =
 					result.invalidation?.holds_deleted_count ?? 0;
 				setNotice(
-					`Calendar saved (revision ${ result.current_revision }). ${ holdsInvalidated } active hold(s) invalidated.`
+					sprintf(
+						/* translators: 1: Saved calendar revision number, 2: Number of invalidated active holds. */
+						__(
+							'Calendar saved (revision %1$d). %2$d active hold(s) invalidated.',
+							'mahan-clinic-booking'
+						),
+						result.current_revision,
+						holdsInvalidated
+					)
 				);
 			} else {
 				setNotice(
-					`No availability changes to save (revision ${ result.current_revision }).`
+					sprintf(
+						/* translators: %d: Current calendar revision number. */
+						__(
+							'No availability changes to save (revision %d).',
+							'mahan-clinic-booking'
+						),
+						result.current_revision
+					)
 				);
 			}
 		} catch ( saveError ) {
@@ -581,7 +602,14 @@ export const CalendarEditor = ( {
 			setConflictState( null );
 			setStaleDraft( false );
 			setNotice(
-				`Reloaded latest saved calendar (revision ${ latestGrid.revision }) and rebased your draft.`
+				sprintf(
+					/* translators: %d: Reloaded calendar revision number. */
+					__(
+						'Reloaded latest saved calendar (revision %d) and rebased your draft.',
+						'mahan-clinic-booking'
+					),
+					latestGrid.revision
+				)
 			);
 		} catch ( rebaseError ) {
 			setError( rebaseError.message );
@@ -601,7 +629,10 @@ export const CalendarEditor = ( {
 			await discardCurrentDraft();
 			await loadDoctorWorkspace( selectedDoctorId );
 			setNotice(
-				'Discarded stale draft and reloaded latest saved calendar.'
+				__(
+					'Discarded stale draft and reloaded latest saved calendar.',
+					'mahan-clinic-booking'
+				)
 			);
 		} catch ( discardError ) {
 			setError( discardError.message );
@@ -703,8 +734,10 @@ export const CalendarEditor = ( {
 			} else if ( draftRef.current ) {
 				setStaleDraft( true );
 				setConflictState( {
-					message:
+					message: __(
 						'A needs-review slot was finalized, incrementing the saved calendar revision. Rebase or discard your draft before saving.',
+						'mahan-clinic-booking'
+					),
 					current_revision: latestResult.calendar.revision,
 					current_scheduling_revision:
 						latestResult.calendar.scheduling_revision,
@@ -714,7 +747,16 @@ export const CalendarEditor = ( {
 				} );
 			}
 
-			setNotice( `Needs-review slot finalized as ${ targetState }.` );
+			setNotice(
+				sprintf(
+					/* translators: %s: Target terminal state (booked or unavailable). */
+					__(
+						'Needs-review slot finalized as %s.',
+						'mahan-clinic-booking'
+					),
+					targetState
+				)
+			);
 		} catch ( finalizeError ) {
 			setError( finalizeError.message );
 		} finally {
@@ -749,7 +791,11 @@ export const CalendarEditor = ( {
 	return createElement(
 		'div',
 		{ className: 'mc-calendar-editor' },
-		createElement( 'h2', {}, 'Doctor availability calendar' ),
+		createElement(
+			'h2',
+			{},
+			__( 'Doctor availability calendar', 'mahan-clinic-booking' )
+		),
 		createElement( Notice, { message: error } ),
 		createElement( Notice, { message: notice, type: 'success' } ),
 		showUnsavedDialog &&
@@ -758,13 +804,23 @@ export const CalendarEditor = ( {
 				{
 					className: 'notice notice-warning inline mc-unsaved-prompt',
 					role: 'alertdialog',
-					'aria-label': 'Unsaved calendar edits',
+					'aria-label': __(
+						'Unsaved calendar edits',
+						'mahan-clinic-booking'
+					),
 				},
-				createElement( 'h4', {}, 'Unsaved calendar edits' ),
+				createElement(
+					'h4',
+					{},
+					__( 'Unsaved calendar edits', 'mahan-clinic-booking' )
+				),
 				createElement(
 					'p',
 					{},
-					'You have unsaved draft changes. Public booking continues to show the last saved availability until you save.'
+					__(
+						'You have unsaved draft changes. Public booking continues to show the last saved availability until you save.',
+						'mahan-clinic-booking'
+					)
 				),
 				createElement(
 					'p',
@@ -777,7 +833,7 @@ export const CalendarEditor = ( {
 							disabled: busy,
 							onClick: () => resolveUnsavedPrompt( 'keep' ),
 						},
-						'Keep draft & leave'
+						__( 'Keep draft & leave', 'mahan-clinic-booking' )
 					),
 					' ',
 					createElement(
@@ -788,7 +844,7 @@ export const CalendarEditor = ( {
 							disabled: busy,
 							onClick: () => resolveUnsavedPrompt( 'discard' ),
 						},
-						'Discard draft & leave'
+						__( 'Discard draft & leave', 'mahan-clinic-booking' )
 					),
 					' ',
 					createElement(
@@ -799,7 +855,7 @@ export const CalendarEditor = ( {
 							disabled: busy,
 							onClick: () => resolveUnsavedPrompt( 'stay' ),
 						},
-						'Stay on calendar'
+						__( 'Stay on calendar', 'mahan-clinic-booking' )
 					)
 				)
 			),
@@ -810,18 +866,34 @@ export const CalendarEditor = ( {
 					className:
 						'notice notice-error inline mc-calendar-conflict',
 					role: 'alertdialog',
-					'aria-label': 'Calendar conflict — reload required',
+					'aria-label': __(
+						'Calendar conflict — reload required',
+						'mahan-clinic-booking'
+					),
 				},
 				createElement(
 					'h4',
 					{},
-					'Calendar conflict — reload required'
+					__(
+						'Calendar conflict — reload required',
+						'mahan-clinic-booking'
+					)
 				),
 				createElement( 'p', {}, conflictState.message ),
 				createElement(
 					'p',
 					{},
-					`Saved revisions: calendar ${ conflictState.current_revision }, scheduling ${ conflictState.current_scheduling_revision }. Your draft base: calendar ${ conflictState.base_revision }, scheduling ${ conflictState.base_scheduling_revision }.`
+					sprintf(
+						/* translators: 1: Saved calendar revision, 2: Saved scheduling revision, 3: Draft base calendar revision, 4: Draft base scheduling revision. */
+						__(
+							'Saved revisions: calendar %1$d, scheduling %2$d. Your draft base: calendar %3$d, scheduling %4$d.',
+							'mahan-clinic-booking'
+						),
+						conflictState.current_revision,
+						conflictState.current_scheduling_revision,
+						conflictState.base_revision,
+						conflictState.base_scheduling_revision
+					)
 				),
 				createElement(
 					'p',
@@ -834,7 +906,10 @@ export const CalendarEditor = ( {
 							disabled: busy,
 							onClick: handleReloadAndRebase,
 						},
-						'Reload latest & rebase my draft'
+						__(
+							'Reload latest & rebase my draft',
+							'mahan-clinic-booking'
+						)
 					),
 					' ',
 					createElement(
@@ -845,7 +920,10 @@ export const CalendarEditor = ( {
 							disabled: busy,
 							onClick: handleReloadAndDiscard,
 						},
-						'Reload latest & discard my draft'
+						__(
+							'Reload latest & discard my draft',
+							'mahan-clinic-booking'
+						)
 					)
 				)
 			),
@@ -858,7 +936,7 @@ export const CalendarEditor = ( {
 				createElement(
 					'label',
 					{},
-					'Doctor ',
+					`${ __( 'Doctor', 'mahan-clinic-booking' ) } `,
 					createElement(
 						'select',
 						{
@@ -871,7 +949,10 @@ export const CalendarEditor = ( {
 							? createElement(
 									'option',
 									{ value: '' },
-									'No doctors configured'
+									__(
+										'No doctors configured',
+										'mahan-clinic-booking'
+									)
 							  )
 							: doctors.map( ( doc ) =>
 									createElement(
@@ -883,7 +964,12 @@ export const CalendarEditor = ( {
 										`${ doc.names?.en || '' } / ${
 											doc.names?.fa || ''
 										}${
-											doc.is_active ? '' : ' (Inactive)'
+											doc.is_active
+												? ''
+												: ` ${ __(
+														'(Inactive)',
+														'mahan-clinic-booking'
+												  ) }`
 										}`
 									)
 							  )
@@ -893,7 +979,10 @@ export const CalendarEditor = ( {
 				createElement(
 					'label',
 					{},
-					'Calendar presentation ',
+					`${ __(
+						'Calendar presentation',
+						'mahan-clinic-booking'
+					) } `,
 					createElement(
 						'select',
 						{
@@ -912,7 +1001,12 @@ export const CalendarEditor = ( {
 				)
 			)
 		),
-		loading && createElement( 'p', {}, 'Loading calendar grid…' ),
+		loading &&
+			createElement(
+				'p',
+				{},
+				__( 'Loading calendar grid…', 'mahan-clinic-booking' )
+			),
 		savedGrid &&
 			createElement(
 				'div',
@@ -927,16 +1021,36 @@ export const CalendarEditor = ( {
 					createElement(
 						'p',
 						{},
-						`Timezone: ${ savedGrid.site_timezone } · Slot duration: ${ savedGrid.duration_minutes }m · Saved revision: ${ savedGrid.revision } · Scheduling revision: ${ savedGrid.scheduling_revision }`,
+						sprintf(
+							/* translators: 1: Site IANA timezone, 2: Slot duration in minutes, 3: Saved calendar revision, 4: Scheduling revision. */
+							__(
+								'Timezone: %1$s · Slot duration: %2$dm · Saved revision: %3$d · Scheduling revision: %4$d',
+								'mahan-clinic-booking'
+							),
+							savedGrid.site_timezone,
+							savedGrid.duration_minutes,
+							savedGrid.revision,
+							savedGrid.scheduling_revision
+						),
 						draft
-							? ` · Private tab draft revision: ${ draft.draft_revision }`
+							? ` · ${ sprintf(
+									/* translators: %d: Private tab draft revision number. */
+									__(
+										'Private tab draft revision: %d',
+										'mahan-clinic-booking'
+									),
+									draft.draft_revision
+							  ) }`
 							: ''
 					),
 					isDirty &&
 						createElement(
 							'p',
 							{ className: 'mc-draft-dirty-note' },
-							'Unsaved draft changes (private to this browser tab; public booking still reflects the last saved calendar).'
+							__(
+								'Unsaved draft changes (private to this browser tab; public booking still reflects the last saved calendar).',
+								'mahan-clinic-booking'
+							)
 						),
 					savedGrid.omitted_dst_candidates?.length > 0 &&
 						createElement(
@@ -945,7 +1059,14 @@ export const CalendarEditor = ( {
 							createElement(
 								'p',
 								{},
-								`DST transition notice: ${ savedGrid.omitted_dst_candidates.length } local slot candidate(s) omitted due to timezone gap/fold.`
+								sprintf(
+									/* translators: %d: Number of omitted local slot candidates due to DST transition. */
+									__(
+										'DST transition notice: %d local slot candidate(s) omitted due to timezone gap/fold.',
+										'mahan-clinic-booking'
+									),
+									savedGrid.omitted_dst_candidates.length
+								)
 							)
 						)
 				),
@@ -964,7 +1085,7 @@ export const CalendarEditor = ( {
 								staleDraft,
 							onClick: saveCalendar,
 						},
-						'Save calendar'
+						__( 'Save calendar', 'mahan-clinic-booking' )
 					),
 					' ',
 					createElement(
@@ -975,7 +1096,7 @@ export const CalendarEditor = ( {
 							disabled: busy || loading || ! isDirty,
 							onClick: handleReloadAndDiscard,
 						},
-						'Discard draft'
+						__( 'Discard draft', 'mahan-clinic-booking' )
 					),
 					' ',
 					createElement(
@@ -987,7 +1108,7 @@ export const CalendarEditor = ( {
 							onClick: () =>
 								loadDoctorWorkspace( selectedDoctorId ),
 						},
-						'Reload calendar'
+						__( 'Reload calendar', 'mahan-clinic-booking' )
 					)
 				),
 				createElement(
@@ -1033,7 +1154,10 @@ export const CalendarEditor = ( {
 					'table',
 					{
 						className: 'widefat fixed mc-calendar-grid',
-						'aria-label': '30-day availability calendar grid',
+						'aria-label': __(
+							'30-day availability calendar grid',
+							'mahan-clinic-booking'
+						),
 					},
 					createElement(
 						'thead',
@@ -1151,8 +1275,14 @@ export const CalendarEditor = ( {
 														isCellDirty
 															? ` → ${
 																	draftEnabled
-																		? 'Enable'
-																		: 'Disable'
+																		? __(
+																				'Enable',
+																				'mahan-clinic-booking'
+																		  )
+																		: __(
+																				'Disable',
+																				'mahan-clinic-booking'
+																		  )
 															  }`
 															: ''
 													}`
@@ -1174,18 +1304,37 @@ export const CalendarEditor = ( {
 					dir: isRtlLocale( locale ) ? 'rtl' : 'ltr',
 					lang: locale,
 				},
-				createElement( 'h3', {}, 'Needs-review locked incidents' ),
+				createElement(
+					'h3',
+					{},
+					__(
+						'Needs-review locked incidents',
+						'mahan-clinic-booking'
+					)
+				),
 				needsReviewDiagnostics &&
 					createElement(
 						'p',
 						{},
-						`Locked total: ${ needsReviewDiagnostics.total_locked_count } · Future: ${ needsReviewDiagnostics.future_locked_count } · Past pending cleanup: ${ needsReviewDiagnostics.past_pending_cleanup_count }`
+						sprintf(
+							/* translators: 1: Total locked count, 2: Future locked count, 3: Past pending cleanup count. */
+							__(
+								'Locked total: %1$d · Future: %2$d · Past pending cleanup: %3$d',
+								'mahan-clinic-booking'
+							),
+							needsReviewDiagnostics.total_locked_count,
+							needsReviewDiagnostics.future_locked_count,
+							needsReviewDiagnostics.past_pending_cleanup_count
+						)
 					),
 				needsReviewSlots.length === 0
 					? createElement(
 							'p',
 							{},
-							'No unresolved needs_review_locked slots for this doctor.'
+							__(
+								'No unresolved needs_review_locked slots for this doctor.',
+								'mahan-clinic-booking'
+							)
 					  )
 					: createElement(
 							'table',
@@ -1196,14 +1345,42 @@ export const CalendarEditor = ( {
 								createElement(
 									'tr',
 									{},
-									createElement( 'th', {}, 'Local date' ),
-									createElement( 'th', {}, 'Local time' ),
-									createElement( 'th', {}, 'UTC start' ),
-									createElement( 'th', {}, 'Timing' ),
 									createElement(
 										'th',
 										{},
-										'Finalization actions (one-way only)'
+										__(
+											'Local date',
+											'mahan-clinic-booking'
+										)
+									),
+									createElement(
+										'th',
+										{},
+										__(
+											'Local time',
+											'mahan-clinic-booking'
+										)
+									),
+									createElement(
+										'th',
+										{},
+										__(
+											'UTC start',
+											'mahan-clinic-booking'
+										)
+									),
+									createElement(
+										'th',
+										{},
+										__( 'Timing', 'mahan-clinic-booking' )
+									),
+									createElement(
+										'th',
+										{},
+										__(
+											'Finalization actions (one-way only)',
+											'mahan-clinic-booking'
+										)
 									)
 								)
 							),
@@ -1239,8 +1416,14 @@ export const CalendarEditor = ( {
 											'td',
 											{},
 											slot.is_past
-												? 'Past (pending cleanup)'
-												: 'Future'
+												? __(
+														'Past (pending cleanup)',
+														'mahan-clinic-booking'
+												  )
+												: __(
+														'Future',
+														'mahan-clinic-booking'
+												  )
 										),
 										createElement(
 											'td',
@@ -1258,7 +1441,10 @@ export const CalendarEditor = ( {
 															'booked'
 														),
 												},
-												'Finalize as Booked'
+												__(
+													'Finalize as Booked',
+													'mahan-clinic-booking'
+												)
 											),
 											' ',
 											createElement(
@@ -1273,7 +1459,10 @@ export const CalendarEditor = ( {
 															'unavailable'
 														),
 												},
-												'Finalize as Unavailable'
+												__(
+													'Finalize as Unavailable',
+													'mahan-clinic-booking'
+												)
 											)
 										)
 									)

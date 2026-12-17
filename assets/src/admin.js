@@ -12,6 +12,7 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
 import { adminRequest } from './admin/api';
 import { CalendarEditor } from './admin/CalendarEditor';
 import { DoctorsManager } from './admin/DoctorsManager';
@@ -21,12 +22,21 @@ import { ServicesManager } from './admin/ServicesManager';
 const Field = ( { label, children } ) =>
 	createElement( 'p', {}, createElement( 'label', {}, label, children ) );
 
-const TABS = [
-	{ id: 'settings', label: 'Settings & Integration' },
-	{ id: 'doctors', label: 'Doctors' },
-	{ id: 'services', label: 'Services' },
-	{ id: 'calendar', label: 'Calendar' },
+const getTabs = () => [
+	{
+		id: 'settings',
+		label: __( 'Settings & Integration', 'mahan-clinic-booking' ),
+	},
+	{ id: 'doctors', label: __( 'Doctors', 'mahan-clinic-booking' ) },
+	{ id: 'services', label: __( 'Services', 'mahan-clinic-booking' ) },
+	{ id: 'calendar', label: __( 'Calendar', 'mahan-clinic-booking' ) },
 ];
+
+const getDidarFieldLabels = () => ( {
+	owner_id: __( 'owner id', 'mahan-clinic-booking' ),
+	pipeline_id: __( 'pipeline id', 'mahan-clinic-booking' ),
+	stage_id: __( 'stage id', 'mahan-clinic-booking' ),
+} );
 
 export const App = ( {
 	initialTab = 'settings',
@@ -99,7 +109,7 @@ export const App = ( {
 		setError( '' );
 		try {
 			await adminRequest( '/terms', 'PUT', { terms } );
-			setNotice( 'Booking terms saved.' );
+			setNotice( __( 'Booking terms saved.', 'mahan-clinic-booking' ) );
 		} catch ( saveError ) {
 			setError( saveError.message );
 		}
@@ -141,7 +151,9 @@ export const App = ( {
 			} );
 			setGridWarning( null );
 			setGridConfirmed( false );
-			setNotice( 'Global scheduling saved.' );
+			setNotice(
+				__( 'Global scheduling saved.', 'mahan-clinic-booking' )
+			);
 			setCatalogVersion( ( value ) => value + 1 );
 			await load();
 		} catch ( saveError ) {
@@ -176,7 +188,7 @@ export const App = ( {
 				apiKeyInputRef.current.value = '';
 			}
 			setDidar( result.settings || {} );
-			setNotice( 'Didar settings saved.' );
+			setNotice( __( 'Didar settings saved.', 'mahan-clinic-booking' ) );
 			await load();
 		} catch ( saveError ) {
 			setError( saveError.message );
@@ -215,7 +227,10 @@ export const App = ( {
 			setTimezonePreview( null );
 			setTimezoneConfirmed( false );
 			setNotice(
-				'Timezone migration completed while preserving UTC instants.'
+				__(
+					'Timezone migration completed while preserving UTC instants.',
+					'mahan-clinic-booking'
+				)
 			);
 			setCatalogVersion( ( value ) => value + 1 );
 			await load();
@@ -236,6 +251,9 @@ export const App = ( {
 		setActiveTab( tabId );
 	};
 
+	const tabs = getTabs();
+	const didarFieldLabels = getDidarFieldLabels();
+
 	return createElement(
 		'div',
 		{},
@@ -244,9 +262,12 @@ export const App = ( {
 			{
 				className: 'nav-tab-wrapper',
 				role: 'tablist',
-				'aria-label': 'Booking administration sections',
+				'aria-label': __(
+					'Booking administration sections',
+					'mahan-clinic-booking'
+				),
 			},
-			TABS.map( ( tab ) =>
+			tabs.map( ( tab ) =>
 				createElement(
 					'button',
 					{
@@ -266,7 +287,10 @@ export const App = ( {
 		activeTab === 'doctors' &&
 			createElement(
 				'div',
-				{ role: 'tabpanel', 'aria-label': 'Doctors' },
+				{
+					role: 'tabpanel',
+					'aria-label': __( 'Doctors', 'mahan-clinic-booking' ),
+				},
 				createElement( DoctorsManager, {
 					onCatalogChanged: () =>
 						setCatalogVersion( ( value ) => value + 1 ),
@@ -275,7 +299,10 @@ export const App = ( {
 		activeTab === 'services' &&
 			createElement(
 				'div',
-				{ role: 'tabpanel', 'aria-label': 'Services' },
+				{
+					role: 'tabpanel',
+					'aria-label': __( 'Services', 'mahan-clinic-booking' ),
+				},
 				createElement( ServicesManager, {
 					refreshToken: catalogVersion,
 				} )
@@ -283,7 +310,10 @@ export const App = ( {
 		activeTab === 'calendar' &&
 			createElement(
 				'div',
-				{ role: 'tabpanel', 'aria-label': 'Calendar' },
+				{
+					role: 'tabpanel',
+					'aria-label': __( 'Calendar', 'mahan-clinic-booking' ),
+				},
 				createElement( CalendarEditor, {
 					refreshToken: catalogVersion,
 					initialLocale: initialCalendarLocale,
@@ -301,7 +331,13 @@ export const App = ( {
 		activeTab === 'settings' &&
 			createElement(
 				'div',
-				{ role: 'tabpanel', 'aria-label': 'Settings & Integration' },
+				{
+					role: 'tabpanel',
+					'aria-label': __(
+						'Settings & Integration',
+						'mahan-clinic-booking'
+					),
+				},
 				createElement( Notice, { message: error } ),
 				createElement( Notice, { message: notice, type: 'success' } ),
 				readiness &&
@@ -318,11 +354,21 @@ export const App = ( {
 							'p',
 							{},
 							readiness.is_booking_enabled
-								? 'Booking integration is ready.'
-								: 'Booking remains unavailable until all Didar settings and required mappings are complete.'
+								? __(
+										'Booking integration is ready.',
+										'mahan-clinic-booking'
+								  )
+								: __(
+										'Booking remains unavailable until all Didar settings and required mappings are complete.',
+										'mahan-clinic-booking'
+								  )
 						)
 					),
-				createElement( 'h2', {}, 'Booking terms' ),
+				createElement(
+					'h2',
+					{},
+					__( 'Booking terms', 'mahan-clinic-booking' )
+				),
 				createElement(
 					'form',
 					{ onSubmit: saveTerms },
@@ -331,7 +377,14 @@ export const App = ( {
 							Field,
 							{
 								key: locale,
-								label: `${ locale.toUpperCase() } plain-text terms `,
+								label: `${ sprintf(
+									/* translators: %s: Uppercase locale code (FA, AR, or EN). */
+									__(
+										'%s plain-text terms',
+										'mahan-clinic-booking'
+									),
+									locale.toUpperCase()
+								) } `,
 							},
 							createElement( 'textarea', {
 								required: true,
@@ -354,18 +407,27 @@ export const App = ( {
 								className: 'button button-primary',
 								type: 'submit',
 							},
-							'Save terms'
+							__( 'Save terms', 'mahan-clinic-booking' )
 						)
 					)
 				),
 				createElement( 'hr' ),
-				createElement( 'h2', {}, 'Global scheduling' ),
+				createElement(
+					'h2',
+					{},
+					__( 'Global scheduling', 'mahan-clinic-booking' )
+				),
 				createElement(
 					'form',
 					{ onSubmit: previewGrid },
 					createElement(
 						Field,
-						{ label: 'Slot duration (minutes) ' },
+						{
+							label: `${ __(
+								'Slot duration (minutes)',
+								'mahan-clinic-booking'
+							) } `,
+						},
 						createElement( 'input', {
 							required: true,
 							min: 30,
@@ -382,7 +444,12 @@ export const App = ( {
 					),
 					createElement(
 						Field,
-						{ label: 'Day start ' },
+						{
+							label: `${ __(
+								'Day start',
+								'mahan-clinic-booking'
+							) } `,
+						},
 						createElement( 'input', {
 							required: true,
 							type: 'time',
@@ -396,7 +463,12 @@ export const App = ( {
 					),
 					createElement(
 						Field,
-						{ label: 'Day end ' },
+						{
+							label: `${ __(
+								'Day end',
+								'mahan-clinic-booking'
+							) } `,
+						},
 						createElement( 'input', {
 							required: true,
 							type: 'time',
@@ -411,7 +483,7 @@ export const App = ( {
 					createElement(
 						'button',
 						{ className: 'button', type: 'submit' },
-						'Preview impact'
+						__( 'Preview impact', 'mahan-clinic-booking' )
 					)
 				),
 				gridWarning &&
@@ -428,7 +500,10 @@ export const App = ( {
 								onChange: ( event ) =>
 									setGridConfirmed( event.target.checked ),
 							} ),
-							'I understand the listed availability and hold impact.'
+							__(
+								'I understand the listed availability and hold impact.',
+								'mahan-clinic-booking'
+							)
 						),
 						createElement(
 							'button',
@@ -438,17 +513,29 @@ export const App = ( {
 								type: 'button',
 								onClick: saveGrid,
 							},
-							'Confirm and save scheduling'
+							__(
+								'Confirm and save scheduling',
+								'mahan-clinic-booking'
+							)
 						)
 					),
 				createElement( 'hr' ),
-				createElement( 'h2', {}, 'Didar integration' ),
+				createElement(
+					'h2',
+					{},
+					__( 'Didar integration', 'mahan-clinic-booking' )
+				),
 				createElement(
 					'form',
 					{ onSubmit: saveDidar },
 					createElement(
 						Field,
-						{ label: 'Enable booking integration ' },
+						{
+							label: `${ __(
+								'Enable booking integration',
+								'mahan-clinic-booking'
+							) } `,
+						},
 						createElement( 'input', {
 							type: 'checkbox',
 							checked: Boolean( didar.is_enabled ),
@@ -461,7 +548,12 @@ export const App = ( {
 					),
 					createElement(
 						Field,
-						{ label: 'HTTPS base URL ' },
+						{
+							label: `${ __(
+								'HTTPS base URL',
+								'mahan-clinic-booking'
+							) } `,
+						},
 						createElement( 'input', {
 							required: Boolean( didar.is_enabled ),
 							type: 'url',
@@ -476,9 +568,15 @@ export const App = ( {
 					createElement(
 						Field,
 						{
-							label: `API key ${
+							label: `${ __(
+								'API key',
+								'mahan-clinic-booking'
+							) } ${
 								didar.has_api_key
-									? '(stored; leave blank to keep it)'
+									? __(
+											'(stored; leave blank to keep it)',
+											'mahan-clinic-booking'
+									  )
 									: ''
 							} `,
 						},
@@ -492,7 +590,7 @@ export const App = ( {
 					[ 'owner_id', 'pipeline_id', 'stage_id' ].map( ( key ) =>
 						createElement(
 							Field,
-							{ key, label: `${ key.replace( '_', ' ' ) } ` },
+							{ key, label: `${ didarFieldLabels[ key ] } ` },
 							createElement( 'input', {
 								required: Boolean( didar.is_enabled ),
 								type: 'text',
@@ -514,16 +612,26 @@ export const App = ( {
 								className: 'button button-primary',
 								type: 'submit',
 							},
-							'Save integration settings'
+							__(
+								'Save integration settings',
+								'mahan-clinic-booking'
+							)
 						)
 					)
 				),
 				createElement( 'hr' ),
-				createElement( 'h2', {}, 'Timezone configuration' ),
+				createElement(
+					'h2',
+					{},
+					__( 'Timezone configuration', 'mahan-clinic-booking' )
+				),
 				createElement(
 					'p',
 					{},
-					'If the WordPress site timezone changed, preview the controlled migration before confirming it. UTC appointment instants are preserved; active holds and drafts may be invalidated.'
+					__(
+						'If the WordPress site timezone changed, preview the controlled migration before confirming it. UTC appointment instants are preserved; active holds and drafts may be invalidated.',
+						'mahan-clinic-booking'
+					)
 				),
 				createElement(
 					'button',
@@ -532,7 +640,7 @@ export const App = ( {
 						type: 'button',
 						onClick: previewTimezone,
 					},
-					'Preview timezone remediation'
+					__( 'Preview timezone remediation', 'mahan-clinic-booking' )
 				),
 				timezonePreview &&
 					createElement(
@@ -546,7 +654,14 @@ export const App = ( {
 						createElement(
 							'p',
 							{},
-							`Target timezone: ${ timezonePreview.target_wp_timezone }.`
+							sprintf(
+								/* translators: %s: Target IANA timezone name. */
+								__(
+									'Target timezone: %s.',
+									'mahan-clinic-booking'
+								),
+								timezonePreview.target_wp_timezone
+							)
 						),
 						createElement(
 							'label',
@@ -559,7 +674,10 @@ export const App = ( {
 										event.target.checked
 									),
 							} ),
-							'I reviewed the preview and confirm this UTC-preserving migration.'
+							__(
+								'I reviewed the preview and confirm this UTC-preserving migration.',
+								'mahan-clinic-booking'
+							)
 						),
 						createElement(
 							'button',
@@ -571,7 +689,10 @@ export const App = ( {
 								type: 'button',
 								onClick: migrateTimezone,
 							},
-							'Confirm UTC-preserving migration'
+							__(
+								'Confirm UTC-preserving migration',
+								'mahan-clinic-booking'
+							)
 						)
 					)
 			)

@@ -7,6 +7,7 @@ import {
 	useEffect,
 	useState,
 } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
 import { adminRequest } from './api';
 import {
 	ALLOWED_GENDER_RULES,
@@ -228,7 +229,12 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 						confirm_impact: false,
 					}
 				);
-				setNotice( 'Service created and doctors assigned.' );
+				setNotice(
+					__(
+						'Service created and doctors assigned.',
+						'mahan-clinic-booking'
+					)
+				);
 				setEditingServiceId( newServiceId );
 				await load();
 				await loadServiceAssignments( newServiceId );
@@ -301,7 +307,9 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 					}
 				);
 			}
-			setNotice( 'Service and assignments saved.' );
+			setNotice(
+				__( 'Service and assignments saved.', 'mahan-clinic-booking' )
+			);
 			await load();
 			await loadServiceAssignments( editingServiceId );
 		} catch ( saveError ) {
@@ -392,7 +400,14 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 				await load();
 				await loadServiceAssignments( serviceId );
 				setNotice(
-					`Service saved (${ removedCount } doctor assignment(s) removed).`
+					sprintf(
+						/* translators: %d: Number of removed doctor assignments. */
+						__(
+							'Service saved (%d doctor assignment(s) removed).',
+							'mahan-clinic-booking'
+						),
+						removedCount
+					)
 				);
 			} else if ( type === 'deactivate' ) {
 				const outcome = await adminRequest(
@@ -407,7 +422,14 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 				await load();
 				const holdsCount = outcome.result?.holds_invalidated_count ?? 0;
 				setNotice(
-					`Service deactivated (${ holdsCount } active hold(s) invalidated).`
+					sprintf(
+						/* translators: %d: Number of invalidated active holds. */
+						__(
+							'Service deactivated (%d active hold(s) invalidated).',
+							'mahan-clinic-booking'
+						),
+						holdsCount
+					)
 				);
 			} else if ( type === 'deactivate_from_form' ) {
 				await adminRequest(
@@ -453,7 +475,12 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 				setPendingImpact( null );
 				await load();
 				await loadServiceAssignments( serviceId );
-				setNotice( 'Service deactivated and saved.' );
+				setNotice(
+					__(
+						'Service deactivated and saved.',
+						'mahan-clinic-booking'
+					)
+				);
 			} else if ( type === 'delete' ) {
 				await adminRequest( `/services/${ serviceId }`, 'DELETE', {
 					confirm_impact: true,
@@ -463,7 +490,7 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 				}
 				setPendingImpact( null );
 				await load();
-				setNotice( 'Service deleted.' );
+				setNotice( __( 'Service deleted.', 'mahan-clinic-booking' ) );
 			}
 		} catch ( confirmError ) {
 			setError( confirmError.message );
@@ -472,24 +499,46 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 		}
 	};
 
+	const getGenderRuleLabel = ( rule ) => {
+		if ( rule === 'male' ) {
+			return __( 'male', 'mahan-clinic-booking' );
+		}
+		if ( rule === 'female' ) {
+			return __( 'female', 'mahan-clinic-booking' );
+		}
+		return __( 'any', 'mahan-clinic-booking' );
+	};
+
 	const formatEligibility = ( service ) => {
-		const genderText = `Gender: ${ service.gender_rule || 'any' }`;
+		const genderText = sprintf(
+			/* translators: %s: Gender eligibility rule (any, male, or female). */
+			__( 'Gender: %s', 'mahan-clinic-booking' ),
+			getGenderRuleLabel( service.gender_rule || 'any' )
+		);
 		const hasMin =
 			service.min_age !== null && service.min_age !== undefined;
 		const hasMax =
 			service.max_age !== null && service.max_age !== undefined;
 		if ( ! hasMin && ! hasMax ) {
-			return `${ genderText }, Age: any`;
+			return sprintf(
+				/* translators: %s: Gender eligibility text. */
+				__( '%s, Age: any', 'mahan-clinic-booking' ),
+				genderText
+			);
 		}
-		return `${ genderText }, Age: ${ hasMin ? service.min_age : '0' }–${
+		return sprintf(
+			/* translators: 1: Gender eligibility text, 2: Minimum age or 0, 3: Maximum age or infinity symbol. */
+			__( '%1$s, Age: %2$s–%3$s', 'mahan-clinic-booking' ),
+			genderText,
+			hasMin ? service.min_age : '0',
 			hasMax ? service.max_age : '∞'
-		}`;
+		);
 	};
 
 	return createElement(
 		'div',
 		{ className: 'mc-services-manager' },
-		createElement( 'h2', {}, 'Services' ),
+		createElement( 'h2', {}, __( 'Services', 'mahan-clinic-booking' ) ),
 		createElement( Notice, { message: error } ),
 		createElement( Notice, { message: notice, type: 'success' } ),
 		validationErrors.length > 0 &&
@@ -517,7 +566,9 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 		createElement(
 			'h3',
 			{},
-			editingServiceId ? 'Edit service' : 'Add service'
+			editingServiceId
+				? __( 'Edit service', 'mahan-clinic-booking' )
+				: __( 'Add service', 'mahan-clinic-booking' )
 		),
 		createElement(
 			'form',
@@ -529,7 +580,11 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 					createElement(
 						'label',
 						{},
-						`Service name (${ locale.toUpperCase() }) `,
+						`${ sprintf(
+							/* translators: %s: Uppercase locale code (FA, AR, or EN). */
+							__( 'Service name (%s)', 'mahan-clinic-booking' ),
+							locale.toUpperCase()
+						) } `,
 						createElement( 'input', {
 							type: 'text',
 							maxLength: 191,
@@ -562,7 +617,10 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 								is_active: event.target.checked,
 							} ),
 					} ),
-					' Active (visible in public booking)'
+					` ${ __(
+						'Active (visible in public booking)',
+						'mahan-clinic-booking'
+					) }`
 				)
 			),
 			createElement(
@@ -571,7 +629,7 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 				createElement(
 					'label',
 					{},
-					'Allowed gender ',
+					`${ __( 'Allowed gender', 'mahan-clinic-booking' ) } `,
 					createElement(
 						'select',
 						{
@@ -586,7 +644,7 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 							createElement(
 								'option',
 								{ key: rule, value: rule },
-								rule
+								getGenderRuleLabel( rule )
 							)
 						)
 					)
@@ -598,7 +656,10 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 				createElement(
 					'label',
 					{},
-					'Minimum age (optional) ',
+					`${ __(
+						'Minimum age (optional)',
+						'mahan-clinic-booking'
+					) } `,
 					createElement( 'input', {
 						type: 'text',
 						inputMode: 'numeric',
@@ -614,7 +675,10 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 				createElement(
 					'label',
 					{},
-					'Maximum age (optional) ',
+					`${ __(
+						'Maximum age (optional)',
+						'mahan-clinic-booking'
+					) } `,
 					createElement( 'input', {
 						type: 'text',
 						inputMode: 'numeric',
@@ -624,12 +688,19 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 					} )
 				)
 			),
-			createElement( 'h4', {}, 'Assigned doctors' ),
+			createElement(
+				'h4',
+				{},
+				__( 'Assigned doctors', 'mahan-clinic-booking' )
+			),
 			doctors.length === 0
 				? createElement(
 						'p',
 						{ className: 'description' },
-						'No doctors available. Create at least one doctor in the Doctors tab before saving a service.'
+						__(
+							'No doctors available. Create at least one doctor in the Doctors tab before saving a service.',
+							'mahan-clinic-booking'
+						)
 				  )
 				: createElement(
 						'fieldset',
@@ -637,13 +708,16 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 						createElement(
 							'legend',
 							{ className: 'screen-reader-text' },
-							'Assigned doctors'
+							__( 'Assigned doctors', 'mahan-clinic-booking' )
 						),
 						loadingAssignments &&
 							createElement(
 								'p',
 								{},
-								'Loading assigned doctors…'
+								__(
+									'Loading assigned doctors…',
+									'mahan-clinic-booking'
+								)
 							),
 						doctors.map( ( doctor ) =>
 							createElement(
@@ -667,16 +741,30 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 									} ),
 									` ${ doctor.names?.en || '' } / ${
 										doctor.names?.fa || ''
-									}${ doctor.is_active ? '' : ' (Inactive)' }`
+									}${
+										doctor.is_active
+											? ''
+											: ` ${ __(
+													'(Inactive)',
+													'mahan-clinic-booking'
+											  ) }`
+									}`
 								)
 							)
 						)
 				  ),
-			createElement( 'h4', {}, 'Text-only extra fields' ),
+			createElement(
+				'h4',
+				{},
+				__( 'Text-only extra fields', 'mahan-clinic-booking' )
+			),
 			createElement(
 				'p',
 				{ className: 'description' },
-				'Extra fields remain unpublished until a developer maps their stable key to a compatible Didar Deal field.'
+				__(
+					'Extra fields remain unpublished until a developer maps their stable key to a compatible Didar Deal field.',
+					'mahan-clinic-booking'
+				)
 			),
 			form.extras.map( ( extra, index ) => {
 				const mappedMatch = mappedExtras.find(
@@ -695,7 +783,11 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 					createElement(
 						'legend',
 						{},
-						`Extra field #${ index + 1 }`
+						sprintf(
+							/* translators: %d: 1-based extra field row number. */
+							__( 'Extra field #%d', 'mahan-clinic-booking' ),
+							index + 1
+						)
 					),
 					createElement(
 						'p',
@@ -703,7 +795,7 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 						createElement(
 							'label',
 							{},
-							'Stable key ',
+							`${ __( 'Stable key', 'mahan-clinic-booking' ) } `,
 							createElement( 'input', {
 								type: 'text',
 								value: extra.key,
@@ -722,7 +814,11 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 							createElement(
 								'label',
 								{},
-								`Label (${ locale.toUpperCase() }) `,
+								`${ sprintf(
+									/* translators: %s: Uppercase locale code (FA, AR, or EN). */
+									__( 'Label (%s)', 'mahan-clinic-booking' ),
+									locale.toUpperCase()
+								) } `,
 								createElement( 'input', {
 									type: 'text',
 									maxLength: 191,
@@ -754,7 +850,10 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 										required: event.target.checked,
 									} ) ),
 							} ),
-							' Required when published'
+							` ${ __(
+								'Required when published',
+								'mahan-clinic-booking'
+							) }`
 						)
 					),
 					createElement(
@@ -773,15 +872,28 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 										is_public: event.target.checked,
 									} ) ),
 							} ),
-							' Publish to public booking form'
+							` ${ __(
+								'Publish to public booking form',
+								'mahan-clinic-booking'
+							) }`
 						),
 						' ',
 						createElement(
 							'span',
 							{ className: 'description' },
 							isMappedCompatible
-								? `Mapped (${ mappedMatch.didar_title })`
-								: 'Unmapped (cannot be published yet)'
+								? sprintf(
+										/* translators: %s: Mapped Didar CRM field title. */
+										__(
+											'Mapped (%s)',
+											'mahan-clinic-booking'
+										),
+										mappedMatch.didar_title
+								  )
+								: __(
+										'Unmapped (cannot be published yet)',
+										'mahan-clinic-booking'
+								  )
 						)
 					),
 					createElement(
@@ -794,7 +906,14 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 								className: 'button',
 								onClick: () => removeExtraField( index ),
 							},
-							`Remove extra #${ index + 1 }`
+							sprintf(
+								/* translators: %d: 1-based extra field row number. */
+								__(
+									'Remove extra #%d',
+									'mahan-clinic-booking'
+								),
+								index + 1
+							)
 						)
 					)
 				);
@@ -810,7 +929,7 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 						disabled: busy,
 						onClick: addExtraField,
 					},
-					'Add text extra field'
+					__( 'Add text extra field', 'mahan-clinic-booking' )
 				)
 			),
 			createElement(
@@ -823,7 +942,9 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 						type: 'submit',
 						disabled: busy || loadingAssignments,
 					},
-					editingServiceId ? 'Save service' : 'Create service'
+					editingServiceId
+						? __( 'Save service', 'mahan-clinic-booking' )
+						: __( 'Create service', 'mahan-clinic-booking' )
 				),
 				editingServiceId && ' ',
 				editingServiceId &&
@@ -835,13 +956,21 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 							disabled: busy,
 							onClick: resetEditor,
 						},
-						'Cancel edit'
+						__( 'Cancel edit', 'mahan-clinic-booking' )
 					)
 			)
 		),
-		createElement( 'h3', {}, 'Existing services' ),
+		createElement(
+			'h3',
+			{},
+			__( 'Existing services', 'mahan-clinic-booking' )
+		),
 		services.length === 0
-			? createElement( 'p', {}, 'No services configured yet.' )
+			? createElement(
+					'p',
+					{},
+					__( 'No services configured yet.', 'mahan-clinic-booking' )
+			  )
 			: createElement(
 					'table',
 					{ className: 'widefat striped' },
@@ -851,13 +980,41 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 						createElement(
 							'tr',
 							{},
-							createElement( 'th', {}, 'English' ),
-							createElement( 'th', {}, 'Persian' ),
-							createElement( 'th', {}, 'Arabic' ),
-							createElement( 'th', {}, 'Status' ),
-							createElement( 'th', {}, 'Eligibility' ),
-							createElement( 'th', {}, 'Extras' ),
-							createElement( 'th', {}, 'Actions' )
+							createElement(
+								'th',
+								{},
+								__( 'English', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Persian', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Arabic', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Status', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Eligibility', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Extras', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
+								{},
+								__( 'Actions', 'mahan-clinic-booking' )
+							)
 						)
 					),
 					createElement(
@@ -885,7 +1042,12 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 								createElement(
 									'td',
 									{},
-									service.is_active ? 'Active' : 'Inactive'
+									service.is_active
+										? __( 'Active', 'mahan-clinic-booking' )
+										: __(
+												'Inactive',
+												'mahan-clinic-booking'
+										  )
 								),
 								createElement(
 									'td',
@@ -895,12 +1057,16 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 								createElement(
 									'td',
 									{},
-									`${
-										( service.extras || [] ).length
-									} configured (${
+									sprintf(
+										/* translators: 1: Total configured extra fields, 2: Number of published extra fields. */
+										__(
+											'%1$d configured (%2$d published)',
+											'mahan-clinic-booking'
+										),
+										( service.extras || [] ).length,
 										( service.published_extra_keys || [] )
 											.length
-									} published)`
+									)
 								),
 								createElement(
 									'td',
@@ -914,7 +1080,7 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 												busy || loadingAssignments,
 											onClick: () => startEdit( service ),
 										},
-										'Edit'
+										__( 'Edit', 'mahan-clinic-booking' )
 									),
 									' ',
 									service.is_active &&
@@ -930,7 +1096,10 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 														service
 													),
 											},
-											'Deactivate'
+											__(
+												'Deactivate',
+												'mahan-clinic-booking'
+											)
 										),
 									service.is_active && ' ',
 									createElement(
@@ -943,7 +1112,7 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 											onClick: () =>
 												requestDelete( service ),
 										},
-										'Delete'
+										__( 'Delete', 'mahan-clinic-booking' )
 									)
 								)
 							)
