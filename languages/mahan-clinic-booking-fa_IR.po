@@ -1,0 +1,350 @@
+# Persian (Iran) translations for Mahan Clinic Booking.
+# Copyright (C) 2026 Mahan Clinic
+# This file is distributed under the same license as the Mahan Clinic
+# Booking project.
+# Mahan Clinic, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Mahan Clinic Booking 0.1.0\n"
+"Report-Msgid-Bugs-To: https://mahanclinic.example/\n"
+"POT-Creation-Date: 2026-12-17 15:55+0000\n"
+"PO-Revision-Date: 2026-12-17 15:55+0000\n"
+"Last-Translator: Mahan Clinic <info@mahanclinic.example>\n"
+"Language: fa_IR\n"
+"Language-Team: fa_IR <info@mahanclinic.example>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"X-Domain: mahan-clinic-booking\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.17.0\n"
+
+#. Plugin Name of the plugin
+#: mahan-clinic-booking.php:3
+msgid "Mahan Clinic Booking"
+msgstr "رزرو نوبت کلینیک ماهان"
+
+#. Plugin URI of the plugin
+#: mahan-clinic-booking.php:4
+msgid "https://mahanclinic.example/"
+msgstr "https://mahanclinic.example/"
+
+#. Description of the plugin
+#: mahan-clinic-booking.php:5
+msgid "WordPress reservation-to-Didar-CRM booking plugin for Mahan Clinic."
+msgstr ""
+"افزونه وردپرس رزرو نوبت و اتصال به سامانه مدیریت مشتریان دیدار برای "
+"کلینیک ماهان."
+
+#: src/PublicApi/Http/PublicRequestInput.php:270
+msgid "A required parameter is missing."
+msgstr "یک پارامتر الزامی ارسال نشده است."
+
+#: src/PublicApi/Http/PublicRequestInput.php:332
+msgid "A supported locale (fa, ar, en) is required."
+msgstr "انتخاب یکی از زبان‌های پشتیبانی‌شده (fa، ar، en) الزامی است."
+
+#: src/PublicApi/Http/PublicRequestInput.php:150
+msgid "A valid identifier is required."
+msgstr "وارد کردن شناسه معتبر الزامی است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:256
+msgid "A valid mobile phone number is required."
+msgstr "وارد کردن شماره موبایل معتبر الزامی است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:310
+msgid "Age does not meet the eligibility requirements for this service."
+msgstr "سن واردشده با شرایط سنی مجاز این خدمت مطابقت ندارد."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:284
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:291
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:298
+msgid "Age must be a whole number."
+msgstr "سن باید یک عدد صحیح باشد."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:304
+msgid "Age must be between 0 and 150."
+msgstr "سن باید بین ۰ تا ۱۵۰ باشد."
+
+#: src/Booking/Availability/PublicAvailabilityException.php:174
+#: src/Booking/BookingApplicationResult.php:281
+#: src/Booking/Slots/BookingCommitException.php:227
+#: src/Booking/Slots/SlotHoldException.php:254
+#: src/Support/SafeErrorEnvelope.php:148 src/Support/SafeErrorEnvelope.php:172
+msgid "An internal error occurred. Please try again."
+msgstr "خطای داخلی رخ داد. لطفاً دوباره تلاش کنید."
+
+#: src/Booking/BookingApplicationResult.php:166
+msgid "Appointment booked."
+msgstr "نوبت شما ثبت شد."
+
+#: src/Booking/Availability/PublicAvailabilityException.php:109
+#: src/Booking/Slots/BookingCommitException.php:172
+#: src/Booking/Slots/SlotHoldException.php:189
+msgid "Appointment scheduling is temporarily unavailable."
+msgstr "زمان‌بندی نوبت‌ها موقتاً در دسترس نیست."
+
+#: src/Http/CapabilityGuard.php:99 src/Http/RequestSecurityMiddleware.php:253
+msgid "Authentication is required."
+msgstr "احراز هویت الزامی است."
+
+#: src/PublicApi/Http/PublicErrorMapper.php:73
+msgid ""
+"Booking is temporarily unavailable while site timezone settings are being"
+" verified."
+msgstr "رزرو نوبت در حال بررسی تنظیمات منطقه زمانی سایت موقتاً در دسترس نیست."
+
+#: src/Http/CapabilityGuard.php:88 src/Http/RequestSecurityMiddleware.php:121
+#: src/Http/RequestSecurityMiddleware.php:261 src/Http/RouteRegistry.php:141
+msgid "Booking service is inactive."
+msgstr "سرویس رزرو نوبت غیرفعال است."
+
+#: src/PublicApi/Controller/AbstractPublicController.php:93
+msgid "Booking session context is invalid or expired."
+msgstr "نشست رزرو نوبت نامعتبر یا منقضی شده است."
+
+#: src/PublicApi/Controller/PublicBookingsController.php:150
+msgid "Booking submission payload is required."
+msgstr "ارسال اطلاعات ثبت نوبت الزامی است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:456
+msgid "Booking terms are not configured for this language."
+msgstr "قوانین رزرو نوبت برای این زبان تنظیم نشده است."
+
+#: src/PublicApi/Controller/PublicBookingsController.php:177
+msgid "Customer details must be provided as an object."
+msgstr "مشخصات بیمار باید در قالب یک شیء (object) ارسال شود."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:412
+msgid "Field contains invalid characters."
+msgstr "این فیلد شامل نویسه‌های نامعتبر است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:407
+msgid "Field value must be text."
+msgstr "مقدار این فیلد باید به صورت متن باشد."
+
+#: src/Http/CapabilityGuard.php:133
+msgid "Forbidden"
+msgstr "دسترسی مجاز نیست"
+
+#: src/Http/HttpsGuard.php:66
+msgid "HTTPS is required for booking requests."
+msgstr "برای درخواست‌های رزرو نوبت، استفاده از پروتکل HTTPS الزامی است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:382
+msgid "Invalid additional detail key."
+msgstr "کلید اطلاعات تکمیلی نامعتبر است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:369
+msgid "Invalid additional details format."
+msgstr "قالب اطلاعات تکمیلی نامعتبر است."
+
+#: src/Booking/Slots/SlotHoldException.php:215
+msgid "Invalid appointment slot selection."
+msgstr "زمان نوبت انتخاب‌شده نامعتبر است."
+
+#: src/PublicApi/Http/PublicErrorMapper.php:84
+msgid "Invalid booking catalog request."
+msgstr "درخواست فهرست خدمات و پزشکان نامعتبر است."
+
+#: src/Booking/Slots/BookingCommitException.php:146
+msgid "Invalid booking selection."
+msgstr "انتخاب نوبت نامعتبر است."
+
+#: src/Booking/Availability/PublicAvailabilityException.php:135
+#: src/Booking/Slots/SlotHoldException.php:228
+msgid "Invalid doctor selection."
+msgstr "انتخاب پزشک نامعتبر است."
+
+#: src/PublicApi/Controller/PublicHoldsController.php:176
+msgid "Invalid hold release reason."
+msgstr "دلیل آزادسازی رزرو موقت نامعتبر است."
+
+#: src/PublicApi/Http/PublicRequestInput.php:163
+msgid "Invalid identifier format."
+msgstr "قالب شناسه نامعتبر است."
+
+#: src/PublicApi/Http/PublicRequestInput.php:309
+msgid "Invalid numeric parameter value."
+msgstr "مقدار عددی پارامتر نامعتبر است."
+
+#: src/PublicApi/Http/PublicRequestInput.php:227
+#: src/PublicApi/Http/PublicRequestInput.php:239
+msgid "Invalid request parameter format."
+msgstr "قالب پارامتر درخواست نامعتبر است."
+
+#: src/PublicApi/Http/PublicErrorMapper.php:92
+msgid "Invalid request parameters."
+msgstr "پارامترهای درخواست نامعتبر است."
+
+#: src/Booking/Availability/PublicAvailabilityException.php:148
+#: src/Booking/Slots/SlotHoldException.php:241
+msgid "Invalid service selection."
+msgstr "انتخاب خدمت نامعتبر است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:225
+msgid "Name contains invalid characters."
+msgstr "نام شامل نویسه‌های نامعتبر است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:239
+msgid "Name exceeds maximum allowed length."
+msgstr "طول نام از حد مجاز بیشتر است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:219
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:232
+msgid "Name is required."
+msgstr "وارد کردن نام الزامی است."
+
+#: src/Booking/Availability/PublicAvailabilityException.php:96
+#: src/Booking/Availability/PublicAvailabilityException.php:122
+#: src/Booking/BookingApplicationResult.php:231
+#: src/Booking/Slots/BookingCommitException.php:159
+#: src/Booking/Slots/BookingCommitException.php:185
+#: src/Booking/Slots/SlotHoldException.php:176
+#: src/Booking/Slots/SlotHoldException.php:202
+#: src/Didar/Adapter/DidarAdapterException.php:177
+msgid "Online appointment booking is currently unavailable."
+msgstr "رزرو آنلاین نوبت در حال حاضر در دسترس نیست."
+
+#: src/Booking/BookingApplicationResult.php:248
+msgid "Please check your booking details and try again."
+msgstr "لطفاً اطلاعات رزرو خود را بررسی کرده و دوباره تلاش کنید."
+
+#: src/Booking/Validation/PublicBookingValidationException.php:88
+msgid "Please correct the highlighted booking details."
+msgstr "لطفاً موارد مشخص‌شده در اطلاعات رزرو را اصلاح کنید."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:265
+msgid "Please enter a valid mobile phone number."
+msgstr "لطفاً یک شماره موبایل معتبر وارد کنید."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:328
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:341
+msgid "Please select a valid gender."
+msgstr "لطفاً یک جنسیت معتبر انتخاب کنید."
+
+#: src/Booking/Slots/SlotHoldException.php:163
+msgid "Please try selecting the appointment slot again."
+msgstr "لطفاً زمان نوبت را دوباره انتخاب کنید."
+
+#: src/Plugin.php:339
+msgid "Plugin Activation Failed"
+msgstr "فعالسازی افزونه ناموفق بود"
+
+#: src/PublicApi/Controller/PublicBookingsController.php:230
+#: src/PublicApi/Http/PublicRequestInput.php:122
+msgid "Request contains an unexpected parameter."
+msgstr "درخواست شامل پارامتر غیرمنتظره است."
+
+#: src/Http/OriginGuard.php:228
+msgid "Request origin is not permitted."
+msgstr "مبدأ درخواست مجاز نیست."
+
+#: src/Booking/BookingApplicationResult.php:265
+#: src/Booking/BookingApplicationResult.php:267
+#: src/Booking/Validation/PublicBookingValidationException.php:107
+#: src/Http/SingleUseCaptchaBinding.php:243
+msgid "Security verification code is invalid or expired."
+msgstr "کد امنیتی نامعتبر یا منقضی شده است."
+
+#: src/Http/FormContextManager.php:326
+msgid "Security verification failed. Please refresh the page and try again."
+msgstr "تأیید امنیتی ناموفق بود. لطفاً صفحه را بازنشانی کرده و دوباره تلاش کنید."
+
+#: src/PublicApi/Controller/PublicBookingsController.php:192
+msgid "Security verification payload must be an object."
+msgstr "داده‌های تأیید امنیتی باید در قالب یک شیء (object) ارسال شود."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:347
+msgid "Selected gender is not eligible for this service."
+msgstr "جنسیت انتخابی با شرایط این خدمت مطابقت ندارد."
+
+#: src/PublicApi/Controller/PublicCatalogAndSlotsController.php:172
+msgid "Selected service is not available."
+msgstr "خدمت انتخاب‌شده در دسترس نیست."
+
+#: src/Booking/Slots/BookingCommitException.php:198
+msgid "The booking commit lease is missing, expired, or mismatched."
+msgstr "مجوز ثبت نهایی نوبت موجود نیست، منقضی شده یا مطابقت ندارد."
+
+#: src/Booking/Availability/PublicAvailabilityException.php:161
+msgid "The selected doctor is not available for booking."
+msgstr "پزشک انتخاب‌شده برای رزرو در دسترس نیست."
+
+#: src/Booking/Validation/PublicBookingValidationException.php:126
+#: src/Booking/Validation/PublicBookingValidationException.php:130
+msgid "The selected service is currently unavailable."
+msgstr "خدمت انتخاب‌شده در حال حاضر در دسترس نیست."
+
+#: src/Booking/BookingApplicationResult.php:186
+#: src/Booking/Slots/BookingCommitException.php:117
+#: src/Booking/Slots/SlotHoldException.php:124
+msgid "This appointment slot is no longer available. Please choose another time."
+msgstr "این زمان نوبت دیگر در دسترس نیست. لطفاً زمان دیگری انتخاب کنید."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:400
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:418
+msgid "This required field cannot be empty."
+msgstr "این فیلد الزامی نمی‌تواند خالی باشد."
+
+#: src/Http/RateLimiter.php:100 src/Http/RequestSecurityMiddleware.php:163
+msgid "Too many requests. Please wait a moment and try again."
+msgstr ""
+"تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی صبر کرده و دوباره تلاش "
+"کنید."
+
+#: src/Booking/Slots/BookingCommitException.php:212
+msgid "Unable to persist final booking state locally."
+msgstr "ذخیره وضعیت نهایی نوبت در پایگاه‌داده امکان‌پذیر نشد."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:392
+msgid "Unrecognized or unpublished additional field."
+msgstr "فیلد تکمیلی ناشناخته یا منتشرنشده است."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:138
+msgid "Unsupported booking locale."
+msgstr "زبان رزرو پشتیبانی نمی‌شود."
+
+#: src/PublicApi/Http/PublicRequestInput.php:345
+msgid "Unsupported locale requested."
+msgstr "زبان درخواستی پشتیبانی نمی‌شود."
+
+#: src/Booking/BookingApplicationResult.php:215
+msgid ""
+"We could not complete your booking right now. Your slot has been "
+"released; please try again."
+msgstr ""
+"در حال حاضر امکان تکمیل ثبت نوبت وجود ندارد. زمان انتخاب‌شده آزاد شد؛ "
+"لطفاً دوباره تلاش کنید."
+
+#: src/Http/CapabilityGuard.php:107 src/Http/CapabilityGuard.php:128
+#: src/Http/RequestSecurityMiddleware.php:268
+#: src/Http/RequestSecurityMiddleware.php:290
+msgid "You are not allowed to manage clinic bookings."
+msgstr "شما مجوز مدیریت نوبت‌های کلینیک را ندارید."
+
+#: src/Booking/Validation/PublicBookingDetailsValidator.php:449
+msgid "You must accept the booking terms to continue."
+msgstr "برای ادامه باید قوانین رزرو نوبت را بپذیرید."
+
+#: src/Http/FormContextManager.php:314
+msgid "Your booking session is missing or invalid. Please reload the page."
+msgstr ""
+"نشست رزرو شما موجود نیست یا نامعتبر است. لطفاً صفحه را دوباره بارگذاری "
+"کنید."
+
+#: src/Booking/Slots/SlotHoldException.php:137
+msgid ""
+"Your selected time reservation is no longer valid. Please select a slot "
+"again."
+msgstr "رزرو موقت انتخاب‌شده دیگر معتبر نیست. لطفاً دوباره یک زمان انتخاب کنید."
+
+#: src/Booking/BookingApplicationResult.php:202
+#: src/Booking/Slots/BookingCommitException.php:130
+#: src/Booking/Slots/SlotHoldException.php:150
+msgid "Your time reservation has expired. Please select a slot again."
+msgstr ""
+"زمان نگه‌داری موقت نوبت شما به پایان رسیده است. لطفاً دوباره یک زمان "
+"انتخاب کنید."
+
