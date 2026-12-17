@@ -9,6 +9,7 @@ import {
 	render,
 	useCallback,
 	useEffect,
+	useRef,
 	useState,
 } from '@wordpress/element';
 import { adminRequest } from './admin/api';
@@ -58,6 +59,7 @@ export const App = ( {
 	const [ timezoneConfirmed, setTimezoneConfirmed ] = useState( false );
 	const [ notice, setNotice ] = useState( '' );
 	const [ error, setError ] = useState( '' );
+	const apiKeyInputRef = useRef( null );
 
 	const load = useCallback( async () => {
 		try {
@@ -150,14 +152,17 @@ export const App = ( {
 	const saveDidar = async ( event ) => {
 		event.preventDefault();
 		setError( '' );
-		const apiKey = event.currentTarget.api_key.value;
+		setNotice( '' );
+		const apiKey = apiKeyInputRef.current
+			? apiKeyInputRef.current.value
+			: '';
 		try {
 			const payload = {
-				is_enabled: didar.is_enabled,
-				base_url: didar.base_url,
-				owner_id: didar.owner_id,
-				pipeline_id: didar.pipeline_id,
-				stage_id: didar.stage_id,
+				is_enabled: Boolean( didar.is_enabled ),
+				base_url: didar.base_url || '',
+				owner_id: didar.owner_id || '',
+				pipeline_id: didar.pipeline_id || '',
+				stage_id: didar.stage_id || '',
 			};
 			if ( apiKey ) {
 				payload.api_key = apiKey;
@@ -167,8 +172,10 @@ export const App = ( {
 				'PUT',
 				payload
 			);
-			event.currentTarget.api_key.value = '';
-			setDidar( result.settings );
+			if ( apiKeyInputRef.current ) {
+				apiKeyInputRef.current.value = '';
+			}
+			setDidar( result.settings || {} );
 			setNotice( 'Didar settings saved.' );
 			await load();
 		} catch ( saveError ) {
@@ -476,6 +483,7 @@ export const App = ( {
 							} `,
 						},
 						createElement( 'input', {
+							ref: apiKeyInputRef,
 							name: 'api_key',
 							type: 'password',
 							autoComplete: 'new-password',
