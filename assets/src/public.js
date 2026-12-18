@@ -6,6 +6,11 @@
  */
 
 import './public/booking.css';
+import clinicMark from './public/plus.svg';
+import continueArrow from './public/continue.svg';
+import backArrow from './public/back.svg';
+import privacyLock from './public/privacy-lock.svg';
+import stepCheck from './public/check.svg';
 import {
 	createElement,
 	render,
@@ -59,6 +64,8 @@ const EMPTY_DETAILS = {
 	extras: {},
 };
 
+let publicFormInstanceSequence = 0;
+
 const UNAVAILABLE_CODES = [
 	'booking_unavailable',
 	'scheduling_maintenance_mode',
@@ -98,7 +105,7 @@ const formatGenderRuleText = ( genderRule, copy ) => {
 	if ( genderRule === 'male' ) {
 		return copy.genderRuleMale;
 	}
-	return copy.genderRuleAny;
+	return '';
 };
 
 export const BookingApp = ( {
@@ -107,6 +114,13 @@ export const BookingApp = ( {
 	storageKey,
 } ) => {
 	const api = useMemo( () => createPublicApi( { restRoot } ), [ restRoot ] );
+	const formInstanceId = useRef( null );
+	if ( ! formInstanceId.current ) {
+		publicFormInstanceSequence += 1;
+		formInstanceId.current = `mc-public-booking-${ publicFormInstanceSequence }`;
+	}
+	const detailsFormId = `${ formInstanceId.current }-details`;
+	const termsFormId = `${ formInstanceId.current }-terms`;
 	const locale = [ 'fa', 'ar', 'en' ].includes( initialLocale )
 		? initialLocale
 		: 'fa';
@@ -770,15 +784,30 @@ export const BookingApp = ( {
 	};
 
 	const stepOrder = [
-		{ id: STEP_STATES.SERVICE_SELECTION, label: copy.stepService },
-		{ id: STEP_STATES.DOCTOR_SELECTION, label: copy.stepDoctor },
-		{ id: STEP_STATES.SLOT_SELECTION, label: copy.stepSlot },
-		{ id: STEP_STATES.DETAILS, label: copy.stepDetails },
-		{ id: STEP_STATES.TERMS_CAPTCHA, label: copy.stepTermsCaptcha },
-		{ id: STEP_STATES.SUMMARY, label: copy.stepSummary },
+		{ id: STEP_STATES.SERVICE_SELECTION, label: copy.progressService },
+		{ id: STEP_STATES.DOCTOR_SELECTION, label: copy.progressDoctor },
+		{ id: STEP_STATES.SLOT_SELECTION, label: copy.progressTime },
+		{ id: STEP_STATES.DETAILS, label: copy.progressPatient },
+		{ id: STEP_STATES.TERMS_CAPTCHA, label: copy.progressVerify },
+		{ id: STEP_STATES.SUMMARY, label: copy.progressSummary },
 	];
 
-	const activeIdx = stepOrder.findIndex( ( item ) => item.id === stepState );
+	const isCompleteState =
+		stepState === STEP_STATES.BOOKED ||
+		stepState === STEP_STATES.BOOKED_NEEDS_REVIEW;
+	const progressState =
+		stepState === STEP_STATES.SUBMITTING
+			? STEP_STATES.SUMMARY
+			: stepState;
+	const activeIdx = isCompleteState
+		? stepOrder.length
+		: stepOrder.findIndex( ( item ) => item.id === progressState );
+	const showProgress =
+		activeIdx >= 0 &&
+		stepState !== STEP_STATES.LOADING &&
+		stepState !== STEP_STATES.UNAVAILABLE &&
+		stepState !== STEP_STATES.SLOT_LOST &&
+		stepState !== STEP_STATES.RETRY;
 	const allFieldErrorMessages = Object.values( fieldErrors );
 	const showHoldBanner =
 		activeHold &&
@@ -788,6 +817,303 @@ export const BookingApp = ( {
 			STEP_STATES.SUMMARY,
 			STEP_STATES.SUBMITTING,
 		].includes( stepState );
+	const busyState = busy || stepState === STEP_STATES.SUBMITTING;
+
+	const renderHeader = () =>
+		createElement(
+			'header',
+			{ className: 'mc-public-clinic-header' },
+			createElement(
+				'span',
+				{ className: 'mc-public-online-badge' },
+				createElement( 'span', {
+					className: 'mc-public-online-dot',
+					'aria-hidden': 'true',
+				} ),
+				copy.onlineBookingLabel
+			),
+			createElement(
+				'div',
+				{ className: 'mc-public-clinic-identity' },
+				createElement( 'strong', {}, copy.clinicName ),
+				createElement( 'span', {}, copy.clinicSubtitle )
+			),
+			createElement(
+				'span',
+				{ className: 'mc-public-clinic-mark', 'aria-hidden': 'true' },
+				createElement( 'img', { src: clinicMark, alt: '' } )
+			)
+		);
+
+	const renderProgress = () =>
+		showProgress
+			? createElement(
+					'ol',
+					{
+						className: 'mc-public-steps',
+						'aria-label': copy.stepsTitle,
+					},
+					stepOrder.map( ( item, index ) => {
+						const complete = index < activeIdx;
+						const current = index === activeIdx;
+						return createElement(
+							'li',
+							{
+								key: item.id,
+								className: [
+									'mc-public-step-item',
+									current ? 'is-active' : '',
+									complete ? 'is-done' : '',
+								]
+									.filter( Boolean )
+									.join( ' ' ),
+								'aria-current': current ? 'step' : undefined,
+								'aria-label': complete
+									? `${ item.label}: ${ copy.stepComplete }`
+									: undefined,
+							},
+							createElement(
+								'span',
+								{ className: 'mc-public-step-number', 'aria-hidden': 'true' },
+								complete
+									? createElement( 'img', {
+											src: stepCheck,
+											alt: '',
+										} )
+									: formatNumericDisplay( index + 1, locale )
+							),
+							createElement(
+								'span',
+								{ className: 'mc-public-step-label' },
+								item.label
+							),
+							createElement( 'span', {
+								className: 'mc-public-step-segment',
+								'aria-hidden': 'true',
+							} )
+						);
+					} )
+				  )
+			: null;
+
+	const footerActions = () => {
+		const makeButton = ( {
+			label,
+			primary = false,
+			onClick,
+			form,
+			type = 'button',
+			disabled = busyState,
+			icon,
+		} ) =>
+			{
+				const iconElement = icon
+					? createElement( 'img', {
+							src: icon,
+							alt: '',
+							'aria-hidden': 'true',
+							className: primary
+								? 'mc-public-action-arrow is-forward'
+								: 'mc-public-action-arrow is-back',
+						} )
+					: null;
+				return createElement(
+					'button',
+					{
+					type,
+					className: `mc-public-btn mc-public-footer-btn ${
+						primary
+							? 'mc-public-btn-primary'
+							: 'mc-public-btn-secondary'
+					}`,
+					disabled,
+				onClick,
+					form,
+				},
+				...( dir === 'rtl'
+					? [ iconElement, label ]
+					: [ label, iconElement ] )
+				);
+			};
+
+		const actions = [];
+		const makeBackButton = ( label, onClick ) =>
+			makeButton( { label, onClick, icon: backArrow } );
+		const makePrimaryButton = ( label, options = {} ) =>
+			makeButton( {
+				label,
+				primary: true,
+				icon: continueArrow,
+				...options,
+			} );
+
+		if ( stepState === STEP_STATES.DOCTOR_SELECTION ) {
+			actions.push(
+				makeBackButton( copy.changeService, () => {
+					clearErrors();
+					setStepState( STEP_STATES.SERVICE_SELECTION );
+				} )
+			);
+		} else if ( stepState === STEP_STATES.SLOT_SELECTION ) {
+			actions.push(
+				makeBackButton( copy.changeDoctor, () => {
+					clearErrors();
+					setStepState( STEP_STATES.DOCTOR_SELECTION );
+				} )
+			);
+		} else if ( stepState === STEP_STATES.DETAILS ) {
+			actions.push( makeBackButton( copy.changeSlot, handleChangeSlot ) );
+			actions.push(
+				makePrimaryButton( copy.continueBtn, {
+					type: 'submit',
+				form: detailsFormId,
+				} )
+			);
+		} else if ( stepState === STEP_STATES.TERMS_CAPTCHA ) {
+			actions.push(
+				makeBackButton( copy.backBtn, () => {
+					clearErrors();
+					setStepState( STEP_STATES.DETAILS );
+				} )
+			);
+			actions.push(
+				makePrimaryButton( copy.continueBtn, {
+					type: 'submit',
+				form: termsFormId,
+				} )
+			);
+		} else if (
+			stepState === STEP_STATES.SUMMARY ||
+			stepState === STEP_STATES.SUBMITTING
+		) {
+			actions.push(
+				makeBackButton( copy.backBtn, () => {
+					clearErrors();
+					setStepState( STEP_STATES.TERMS_CAPTCHA );
+				} )
+			);
+			actions.push(
+				makePrimaryButton(
+					stepState === STEP_STATES.SUBMITTING
+						? copy.submittingBooking
+						: copy.submitBooking,
+					{
+						primary: true,
+						disabled: busyState,
+						onClick: handleFinalBookingSubmit,
+					}
+				)
+			);
+		} else if ( isCompleteState ) {
+			actions.push(
+				makePrimaryButton( copy.startNewBooking, {
+					onClick: resetCompleteFlow,
+				} )
+			);
+		} else if ( stepState === STEP_STATES.SLOT_LOST ) {
+			actions.push(
+				makePrimaryButton( copy.returnToSlots, {
+					disabled: busy,
+					onClick: returnToSlotSelection,
+				} )
+			);
+		} else if ( stepState === STEP_STATES.RETRY ) {
+			actions.push(
+				makePrimaryButton( copy.recheckSlots, {
+					disabled: busy,
+					onClick: returnToSlotSelection,
+				} )
+			);
+		}
+
+		return actions;
+	};
+
+	const renderFooter = () =>
+		stepState === STEP_STATES.LOADING ||
+		stepState === STEP_STATES.UNAVAILABLE
+			? null
+			: createElement(
+					'footer',
+					{ className: 'mc-public-footer' },
+					createElement(
+						'div',
+						{ className: 'mc-public-footer-actions' },
+						footerActions()
+					),
+					createElement(
+						'p',
+						{ className: 'mc-public-privacy-note' },
+						createElement( 'span', {}, copy.privacyNote ),
+						createElement( 'img', {
+							src: privacyLock,
+							alt: '',
+							'aria-hidden': 'true',
+						} )
+					)
+				  );
+
+	const serviceCards = services.map( ( svc ) => {
+		const eligibility = [
+			formatGenderRuleText( svc.genderRule, copy ),
+			formatAgeRangeText( svc, locale, copy ),
+		]
+			.filter( Boolean )
+			.join( ' · ' );
+
+		return createElement(
+			'button',
+			{
+				key: svc.serviceId,
+				type: 'button',
+				className: `mc-public-card-btn${ selectedService?.serviceId === svc.serviceId ? ' is-selected' : '' }`,
+				disabled: busy,
+				'aria-pressed': selectedService?.serviceId === svc.serviceId,
+				onClick: () => handleSelectService( svc ),
+			},
+			createElement(
+				'span',
+				{ className: 'mc-public-card-indicator', 'aria-hidden': 'true' },
+				createElement( 'span', {} )
+			),
+			createElement(
+				'strong',
+				{ className: 'mc-public-card-title' },
+				getLocalizedName( svc.names, locale )
+			),
+			eligibility
+				? createElement(
+						'span',
+						{ className: 'mc-public-card-meta' },
+						eligibility
+				  )
+				: null
+		)
+	} );
+
+	const doctorCards = doctors.map( ( doc ) =>
+		createElement(
+			'button',
+			{
+				key: doc.doctorId,
+				type: 'button',
+				className: `mc-public-card-btn${ selectedDoctor?.doctorId === doc.doctorId ? ' is-selected' : '' }`,
+				disabled: busy,
+				'aria-pressed': selectedDoctor?.doctorId === doc.doctorId,
+				onClick: () => handleSelectDoctor( doc ),
+			},
+			createElement(
+				'span',
+				{ className: 'mc-public-card-indicator', 'aria-hidden': 'true' },
+				createElement( 'span', {} )
+			),
+			createElement(
+				'strong',
+				{ className: 'mc-public-card-title' },
+				getLocalizedName( doc.names, locale )
+			)
+		)
+	);
 
 	return createElement(
 		'div',
@@ -797,35 +1123,11 @@ export const BookingApp = ( {
 			dir,
 			'data-step-state': stepState,
 		},
-		stepState !== STEP_STATES.UNAVAILABLE &&
-			stepState !== STEP_STATES.LOADING &&
-			activeIdx >= 0
-			? createElement(
-					'ol',
-					{
-						className: 'mc-public-steps',
-						'aria-label': copy.stepsTitle,
-					},
-					stepOrder.map( ( item, index ) =>
-						createElement(
-							'li',
-							{
-								key: item.id,
-								className: [
-									'mc-public-step-item',
-									index === activeIdx ? 'is-active' : '',
-									index < activeIdx ? 'is-done' : '',
-								]
-									.filter( Boolean )
-									.join( ' ' ),
-								'aria-current':
-									index === activeIdx ? 'step' : undefined,
-							},
-							item.label
-						)
-					)
-			  )
-			: null,
+		renderHeader(),
+		renderProgress(),
+		createElement(
+			'main',
+			{ className: 'mc-public-body' },
 		errorBanner || allFieldErrorMessages.length > 0
 			? createElement(
 					'div',
@@ -885,109 +1187,47 @@ export const BookingApp = ( {
 			? createElement(
 					'section',
 					{},
-					createElement( 'h2', {}, copy.chooseServiceTitle ),
+					createElement(
+						'h2',
+						{ id: `${ formInstanceId.current }-service-heading` },
+						copy.chooseServiceTitle
+					),
 					services.length === 0
 						? createElement( 'p', {}, copy.noServices )
 						: createElement(
-								'div',
-								{ className: 'mc-public-cards' },
-								services.map( ( svc ) =>
-									createElement(
-										'button',
-										{
-											key: svc.serviceId,
-											type: 'button',
-											className: 'mc-public-card-btn',
-											disabled: busy,
-											onClick: () =>
-												handleSelectService( svc ),
-										},
-										createElement(
-											'strong',
-											{},
-											getLocalizedName(
-												svc.names,
-												locale
-											)
-										),
-										createElement(
-											'span',
-											{
-												className:
-													'mc-public-card-meta',
-											},
-											[
-												formatGenderRuleText(
-													svc.genderRule,
-													copy
-												),
-												formatAgeRangeText(
-													svc,
-													locale,
-													copy
-												),
-											]
-												.filter( Boolean )
-												.join( ' · ' )
-										)
-									)
-								)
-						  )
-			  )
+							'div',
+							{
+								className: 'mc-public-cards',
+								role: 'group',
+								'aria-labelledby': `${ formInstanceId.current }-service-heading`,
+								'aria-busy': busy,
+							},
+							serviceCards
+						)
+				)
 			: null,
 		stepState === STEP_STATES.DOCTOR_SELECTION
 			? createElement(
 					'section',
 					{},
-					createElement( 'h2', {}, copy.chooseDoctorTitle ),
+					createElement(
+						'h2',
+						{ id: `${ formInstanceId.current }-doctor-heading` },
+						copy.chooseDoctorTitle
+					),
 					doctors.length === 0
 						? createElement( 'p', {}, copy.noDoctors )
 						: createElement(
-								'div',
-								{ className: 'mc-public-cards' },
-								doctors.map( ( doc ) =>
-									createElement(
-										'button',
-										{
-											key: doc.doctorId,
-											type: 'button',
-											className: 'mc-public-card-btn',
-											disabled: busy,
-											onClick: () =>
-												handleSelectDoctor( doc ),
-										},
-										createElement(
-											'strong',
-											{},
-											getLocalizedName(
-												doc.names,
-												locale
-											)
-										)
-									)
-								)
-						  ),
-					createElement(
-						'div',
-						{ className: 'mc-public-actions' },
-						createElement(
-							'button',
+							'div',
 							{
-								type: 'button',
-								className:
-									'mc-public-btn mc-public-btn-secondary',
-								disabled: busy,
-								onClick: () => {
-									clearErrors();
-									setStepState(
-										STEP_STATES.SERVICE_SELECTION
-									);
-								},
+								className: 'mc-public-cards',
+								role: 'group',
+								'aria-labelledby': `${ formInstanceId.current }-doctor-heading`,
+								'aria-busy': busy,
 							},
-							copy.changeService
+							doctorCards
 						)
-					)
-			  )
+				)
 			: null,
 		stepState === STEP_STATES.SLOT_SELECTION
 			? createElement(
@@ -1012,26 +1252,6 @@ export const BookingApp = ( {
 								onSelectSlot: handleSelectSlot,
 						  } )
 						: null,
-					createElement(
-						'div',
-						{ className: 'mc-public-actions' },
-						createElement(
-							'button',
-							{
-								type: 'button',
-								className:
-									'mc-public-btn mc-public-btn-secondary',
-								disabled: busy,
-								onClick: () => {
-									clearErrors();
-									setStepState(
-										STEP_STATES.DOCTOR_SELECTION
-									);
-								},
-							},
-							copy.changeDoctor
-						)
-					)
 			  )
 			: null,
 		stepState === STEP_STATES.DETAILS
@@ -1041,7 +1261,11 @@ export const BookingApp = ( {
 					createElement( 'h2', {}, copy.detailsTitle ),
 					createElement(
 						'form',
-						{ onSubmit: handleDetailsSubmit, noValidate: true },
+						{
+							id: detailsFormId,
+							onSubmit: handleDetailsSubmit,
+							noValidate: true,
+						},
 						createElement(
 							'div',
 							{ className: 'mc-public-form-row' },
@@ -1265,31 +1489,6 @@ export const BookingApp = ( {
 									)
 							  )
 							: null,
-						createElement(
-							'div',
-							{ className: 'mc-public-actions' },
-							createElement(
-								'button',
-								{
-									type: 'button',
-									className:
-										'mc-public-btn mc-public-btn-secondary',
-									disabled: busy,
-									onClick: handleChangeSlot,
-								},
-								copy.changeSlot
-							),
-							createElement(
-								'button',
-								{
-									type: 'submit',
-									className:
-										'mc-public-btn mc-public-btn-primary',
-									disabled: busy,
-								},
-								copy.continueBtn
-							)
-						)
 					)
 			  )
 			: null,
@@ -1301,6 +1500,7 @@ export const BookingApp = ( {
 					createElement(
 						'form',
 						{
+							id: termsFormId,
 							onSubmit: handleTermsCaptchaSubmit,
 							noValidate: true,
 						},
@@ -1388,34 +1588,6 @@ export const BookingApp = ( {
 									setCaptchaAnswer( e.target.value ),
 							} )
 						),
-						createElement(
-							'div',
-							{ className: 'mc-public-actions' },
-							createElement(
-								'button',
-								{
-									type: 'button',
-									className:
-										'mc-public-btn mc-public-btn-secondary',
-									disabled: busy,
-									onClick: () => {
-										clearErrors();
-										setStepState( STEP_STATES.DETAILS );
-									},
-								},
-								copy.backBtn
-							),
-							createElement(
-								'button',
-								{
-									type: 'submit',
-									className:
-										'mc-public-btn mc-public-btn-primary',
-									disabled: busy,
-								},
-								copy.continueBtn
-							)
-						)
 					)
 			  )
 			: null,
@@ -1463,41 +1635,6 @@ export const BookingApp = ( {
 							activeHold?.siteTimezone || siteTimezone
 						)
 					),
-					createElement(
-						'div',
-						{ className: 'mc-public-actions' },
-						createElement(
-							'button',
-							{
-								type: 'button',
-								className:
-									'mc-public-btn mc-public-btn-secondary',
-								disabled:
-									busy ||
-									stepState === STEP_STATES.SUBMITTING,
-								onClick: () => {
-									clearErrors();
-									setStepState( STEP_STATES.TERMS_CAPTCHA );
-								},
-							},
-							copy.backBtn
-						),
-						createElement(
-							'button',
-							{
-								type: 'button',
-								className:
-									'mc-public-btn mc-public-btn-primary',
-								disabled:
-									busy ||
-									stepState === STEP_STATES.SUBMITTING,
-								onClick: handleFinalBookingSubmit,
-							},
-							stepState === STEP_STATES.SUBMITTING
-								? copy.submittingBooking
-								: copy.submitBooking
-						)
-					)
 			  )
 			: null,
 		stepState === STEP_STATES.BOOKED ||
@@ -1510,15 +1647,6 @@ export const BookingApp = ( {
 					},
 					createElement( 'h2', {}, copy.bookedTitle ),
 					createElement( 'p', {}, copy.bookedMessage ),
-					createElement(
-						'button',
-						{
-							type: 'button',
-							className: 'mc-public-btn mc-public-btn-primary',
-							onClick: resetCompleteFlow,
-						},
-						copy.startNewBooking
-					)
 			  )
 			: null,
 		stepState === STEP_STATES.SLOT_LOST
@@ -1530,16 +1658,6 @@ export const BookingApp = ( {
 					},
 					createElement( 'h2', {}, copy.slotLostTitle ),
 					createElement( 'p', {}, copy.slotLostMessage ),
-					createElement(
-						'button',
-						{
-							type: 'button',
-							className: 'mc-public-btn mc-public-btn-primary',
-							disabled: busy,
-							onClick: returnToSlotSelection,
-						},
-						copy.returnToSlots
-					)
 			  )
 			: null,
 		stepState === STEP_STATES.RETRY
@@ -1551,18 +1669,10 @@ export const BookingApp = ( {
 					},
 					createElement( 'h2', {}, copy.retryTitle ),
 					createElement( 'p', {}, copy.retryMessage ),
-					createElement(
-						'button',
-						{
-							type: 'button',
-							className: 'mc-public-btn mc-public-btn-primary',
-							disabled: busy,
-							onClick: returnToSlotSelection,
-						},
-						copy.recheckSlots
-					)
 			  )
 			: null
+		),
+		renderFooter()
 	);
 };
 
