@@ -6,7 +6,6 @@ import { toPersianDigits } from '../admin/calendar-locale';
 
 const DICTIONARY = {
 	fa: {
-		languageLabel: 'زبان نمایش',
 		stepsTitle: 'مراحل رزرو نوبت',
 		stepService: 'انتخاب خدمت',
 		stepDoctor: 'انتخاب پزشک',
@@ -98,7 +97,6 @@ const DICTIONARY = {
 		errCaptchaRequired: 'پاسخ کد امنیتی را وارد کنید.',
 	},
 	ar: {
-		languageLabel: 'لغة العرض',
 		stepsTitle: 'خطوات حجز الموعد',
 		stepService: 'اختيار الخدمة',
 		stepDoctor: 'اختيار الطبيب',
@@ -187,7 +185,6 @@ const DICTIONARY = {
 		errCaptchaRequired: 'يرجى إدخال إجابة التحقق.',
 	},
 	en: {
-		languageLabel: 'Language',
 		stepsTitle: 'Booking steps',
 		stepService: 'Service',
 		stepDoctor: 'Doctor',

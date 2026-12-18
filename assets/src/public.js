@@ -16,7 +16,6 @@ import {
 	useState,
 } from '@wordpress/element';
 import {
-	CALENDAR_LOCALES,
 	formatCalendarDateWithWeekday,
 	formatTime24h,
 	isRtlLocale,
@@ -108,9 +107,9 @@ export const BookingApp = ( {
 	storageKey,
 } ) => {
 	const api = useMemo( () => createPublicApi( { restRoot } ), [ restRoot ] );
-	const [ locale, setLocale ] = useState(
-		[ 'fa', 'ar', 'en' ].includes( initialLocale ) ? initialLocale : 'fa'
-	);
+	const locale = [ 'fa', 'ar', 'en' ].includes( initialLocale )
+		? initialLocale
+		: 'fa';
 	const [ stepState, setStepState ] = useState( STEP_STATES.LOADING );
 	const [ busy, setBusy ] = useState( false );
 	const [ services, setServices ] = useState( [] );
@@ -359,21 +358,6 @@ export const BookingApp = ( {
 		},
 		[ api ]
 	);
-
-	const handleLocaleChange = async ( nextLocale ) => {
-		setLocale( nextLocale );
-		if ( stepState === STEP_STATES.TERMS_CAPTCHA ) {
-			setBusy( true );
-			try {
-				await loadCaptchaChallenge( nextLocale );
-			} catch ( err ) {
-				setErrorBanner( err.message || '' );
-				focusErrorSummary();
-			} finally {
-				setBusy( false );
-			}
-		}
-	};
 
 	const handleSelectService = async ( service ) => {
 		clearErrors();
@@ -785,38 +769,6 @@ export const BookingApp = ( {
 		await initializeFlow();
 	};
 
-	const renderHeader = () =>
-		createElement(
-			'header',
-			{ className: 'mc-public-header' },
-			createElement(
-				'div',
-				{ className: 'mc-public-locale-switcher' },
-				createElement(
-					'label',
-					{ htmlFor: 'mc-public-locale-select' },
-					copy.languageLabel
-				),
-				createElement(
-					'select',
-					{
-						id: 'mc-public-locale-select',
-						className: 'mc-public-input',
-						value: locale,
-						disabled: busy || stepState === STEP_STATES.SUBMITTING,
-						onChange: ( e ) => handleLocaleChange( e.target.value ),
-					},
-					CALENDAR_LOCALES.map( ( loc ) =>
-						createElement(
-							'option',
-							{ key: loc.id, value: loc.id },
-							loc.label
-						)
-					)
-				)
-			)
-		);
-
 	const stepOrder = [
 		{ id: STEP_STATES.SERVICE_SELECTION, label: copy.stepService },
 		{ id: STEP_STATES.DOCTOR_SELECTION, label: copy.stepDoctor },
@@ -841,10 +793,10 @@ export const BookingApp = ( {
 		'div',
 		{
 			className: 'mc-public-booking-root',
+			lang: locale,
 			dir,
 			'data-step-state': stepState,
 		},
-		renderHeader(),
 		stepState !== STEP_STATES.UNAVAILABLE &&
 			stepState !== STEP_STATES.LOADING &&
 			activeIdx >= 0

@@ -16,23 +16,6 @@
 	box-sizing: border-box;
 }
 
-.mc-public-header {
-	align-items: center;
-	border-bottom: 1px solid #e5e7eb;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px;
-	justify-content: space-between;
-	margin-bottom: 16px;
-	padding-bottom: 12px;
-}
-
-.mc-public-locale-switcher {
-	align-items: center;
-	display: flex;
-	gap: 8px;
-}
-
 .mc-public-steps {
 	display: flex;
 	flex-wrap: wrap;

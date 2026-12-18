@@ -151,7 +151,8 @@ final class BookingShortcode {
 		$noscript_label = $this->localized_noscript_message( $locale );
 
 		return sprintf(
-			'<div class="mc-public-booking-root" dir="%s" data-mc-booking-config="%s" aria-live="polite"><p class="mc-booking-loading">%s</p><noscript><p class="mc-booking-error">%s</p></noscript></div>',
+			'<div class="mc-public-booking-root" lang="%s" dir="%s" data-mc-booking-config="%s" aria-live="polite"><p class="mc-booking-loading">%s</p><noscript><p class="mc-booking-error">%s</p></noscript></div>',
+			Escaping::attr( $locale ),
 			Escaping::attr( $direction ),
 			Escaping::attr( $encoded_config ),
 			Escaping::html( $loading_label ),
@@ -202,7 +203,8 @@ final class BookingShortcode {
 		$text = $messages[ $locale ] ?? $messages[ Localization::LOCALE_EN ];
 
 		return sprintf(
-			'<div class="mc-public-booking-unavailable" dir="%s" role="status"><p>%s</p></div>',
+			'<div class="mc-public-booking-unavailable" lang="%s" dir="%s" role="status"><p>%s</p></div>',
+			Escaping::attr( $locale ),
 			Escaping::attr( $direction ),
 			Escaping::html( $text )
 		);
