@@ -135,6 +135,11 @@ export const BookingApp = ( {
 		mobile: `${ formInstanceId.current }-error-mobile`,
 		gender: `${ formInstanceId.current }-error-gender`,
 	};
+	const termsCheckboxId = `${ formInstanceId.current }-terms-accepted`;
+	const termsErrorId = `${ formInstanceId.current }-error-terms`;
+	const captchaAnswerId = `${ formInstanceId.current }-captcha-answer`;
+	const captchaPromptId = `${ formInstanceId.current }-captcha-prompt`;
+	const captchaErrorId = `${ formInstanceId.current }-error-captcha`;
 	const locale = [ 'fa', 'ar', 'en' ].includes( initialLocale )
 		? initialLocale
 		: 'fa';
@@ -993,7 +998,7 @@ export const BookingApp = ( {
 			actions.push(
 				makePrimaryButton( copy.continueBtn, {
 					type: 'submit',
-				form: termsFormId,
+					form: termsFormId,
 				} )
 			);
 		} else if (
@@ -1559,101 +1564,155 @@ export const BookingApp = ( {
 		stepState === STEP_STATES.TERMS_CAPTCHA
 			? createElement(
 					'section',
-					{},
-					createElement( 'h2', {}, copy.termsCaptchaTitle ),
+					{ className: 'mc-public-verification-section' },
+					createElement(
+						'h2',
+						{ id: `${ formInstanceId.current }-verification-heading` },
+						copy.termsCaptchaTitle
+					),
 					createElement(
 						'form',
 						{
 							id: termsFormId,
+							className: 'mc-public-verification-form',
 							onSubmit: handleTermsCaptchaSubmit,
 							noValidate: true,
+							'aria-busy': busy,
 						},
-						createElement( 'h3', {}, copy.termsHeading ),
 						createElement(
-							'div',
-							{ className: 'mc-public-terms-box' },
-							termsMap[ locale ] || copy.noTermsConfigured
-						),
-						createElement(
-							'div',
-							{ className: 'mc-public-form-row' },
+							'section',
+							{
+								className: 'mc-public-terms-panel',
+								'aria-labelledby': `${ formInstanceId.current }-terms-heading`,
+							},
 							createElement(
-								'label',
-								{},
-								createElement( 'input', {
-									type: 'checkbox',
-									checked: termsAccepted,
-									onChange: ( e ) =>
-										setTermsAccepted( e.target.checked ),
-								} ),
-								` ${ copy.acceptTerms }`
+								'h3',
+								{ id: `${ formInstanceId.current }-terms-heading` },
+								copy.termsHeading
+							),
+							createElement(
+								'div',
+								{ className: 'mc-public-terms-box', tabIndex: 0 },
+								termsMap[ locale ] || copy.noTermsConfigured
 							)
 						),
 						createElement(
 							'div',
-							{ className: 'mc-public-form-row' },
-							createElement( 'p', {}, copy.captchaPromptLabel ),
+							{ className: 'mc-public-terms-acceptance' },
+							createElement( 'input', {
+								id: termsCheckboxId,
+								type: 'checkbox',
+								checked: termsAccepted,
+								required: true,
+								'aria-invalid': fieldErrors.terms_accepted
+									? 'true'
+									: 'false',
+								'aria-describedby': fieldErrors.terms_accepted
+									? termsErrorId
+									: undefined,
+								onChange: ( e ) =>
+									setTermsAccepted( e.target.checked ),
+							} ),
+							createElement(
+								'label',
+								{ htmlFor: termsCheckboxId },
+								copy.acceptTerms
+							),
+							fieldErrors.terms_accepted
+								? createElement(
+									'div',
+									{ id: termsErrorId, className: 'mc-public-field-error' },
+									fieldErrors.terms_accepted
+								  )
+								: null
+						),
+						createElement(
+							'section',
+							{
+								className: 'mc-public-captcha-panel',
+								'aria-labelledby': `${ formInstanceId.current }-captcha-instructions`,
+							},
+							createElement(
+								'p',
+								{ id: `${ formInstanceId.current }-captcha-instructions`, className: 'mc-public-captcha-instructions' },
+								copy.captchaPromptLabel
+							),
 							captcha
 								? createElement(
-										'div',
-										{
-											className:
-												'mc-public-captcha-prompt',
-											dir: captcha.direction || dir,
-										},
-										captcha.prompt
+									'div',
+									{
+										className: 'mc-public-captcha-prompt',
+										id: captchaPromptId,
+										dir: captcha.direction || dir,
+										role: 'status',
+										'aria-live': 'polite',
+									},
+									captcha.prompt
 								  )
 								: null,
 							createElement(
-								'div',
-								{},
-								createElement(
-									'button',
-									{
-										type: 'button',
-										className:
-											'mc-public-btn mc-public-btn-secondary',
-										disabled: busy,
-										onClick: async () => {
-											setBusy( true );
-											try {
-												await loadCaptchaChallenge(
-													locale
-												);
-											} catch ( err ) {
-												setErrorBanner(
-													err.message || ''
-												);
-												focusErrorSummary();
-											} finally {
-												setBusy( false );
-											}
-										},
-									},
-									copy.refreshCaptcha
-								)
-							)
+								'button',
+								{
+									type: 'button',
+									className: 'mc-public-btn mc-public-btn-secondary mc-public-captcha-refresh',
+									disabled: busy,
+									onClick: async () => {
+									setBusy( true );
+									try {
+										await loadCaptchaChallenge( locale );
+										setFieldErrors( ( previous ) => {
+											const next = { ...previous };
+											delete next.captcha;
+											return next;
+										} );
+										setErrorBanner( '' );
+									} catch ( err ) {
+										setErrorBanner( err.message || '' );
+										focusErrorSummary();
+									} finally {
+										setBusy( false );
+									}
+								},
+							},
+							copy.refreshCaptcha
 						),
 						createElement(
 							'div',
-							{ className: 'mc-public-form-row' },
+							{ className: 'mc-public-form-row mc-public-captcha-answer-row' },
 							createElement(
 								'label',
-								{ htmlFor: 'mc-field-captcha-answer' },
+								{ htmlFor: captchaAnswerId },
 								copy.captchaAnswerLabel
 							),
 							createElement( 'input', {
-								id: 'mc-field-captcha-answer',
+								id: captchaAnswerId,
 								type: 'text',
 								inputMode: 'numeric',
+								dir: 'ltr',
+								autoComplete: 'off',
+								required: true,
 								className: 'mc-public-input',
 								value: captchaAnswer,
-								onChange: ( e ) =>
-									setCaptchaAnswer( e.target.value ),
-							} )
-						),
+								'aria-invalid': fieldErrors.captcha ? 'true' : 'false',
+								'aria-describedby': [
+									`${ formInstanceId.current }-captcha-instructions`,
+									captcha ? captchaPromptId : '',
+									fieldErrors.captcha ? captchaErrorId : '',
+								]
+									.filter( Boolean )
+									.join( ' ' ),
+							} ),
+							fieldErrors.captcha
+								? createElement(
+									'div',
+									{ id: captchaErrorId, className: 'mc-public-field-error' },
+									fieldErrors.captcha
+								  )
+								: null
+						)
 					)
-			  )
+			)
+			)
 			: null,
 		stepState === STEP_STATES.SUMMARY ||
 			stepState === STEP_STATES.SUBMITTING

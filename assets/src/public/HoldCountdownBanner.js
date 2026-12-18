@@ -42,12 +42,16 @@ export const HoldCountdownBanner = ( {
 				'div',
 				{ className: 'mc-public-hold-timer' },
 				`${ copy.holdBannerRemaining }: `,
-				createElement( 'time', {
-					dir: 'ltr',
-					role: 'timer',
-					'aria-label': copy.holdBannerRemaining,
-					'data-testid': 'mc-hold-countdown',
-				}, countdownText )
+				createElement(
+					'time',
+					{
+						dir: 'ltr',
+						role: 'timer',
+						'aria-label': copy.holdBannerRemaining,
+						'data-testid': 'mc-hold-countdown',
+					},
+					countdownText
+				)
 			),
 			createElement(
 				'p',
