@@ -1002,3 +1002,135 @@
 		gap: 5px;
 	}
 }
+
+.mc-public-summary-section > p {
+	color: #52616a;
+	margin: -4px 0 16px;
+}
+
+.mc-public-summary-cards {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mc-public-summary-card {
+	background: #fffefa;
+	border: 1px solid #e3e1d9;
+	border-radius: 12px;
+	min-width: 0;
+	padding: 14px;
+}
+
+.mc-public-summary-card-header {
+	align-items: center;
+	display: flex;
+	gap: 10px;
+	justify-content: space-between;
+	margin-bottom: 10px;
+}
+
+.mc-public-summary-card h3 {
+	color: #0a1a27;
+	font-size: 15px;
+	line-height: 1.45;
+	margin: 0;
+}
+
+.mc-public-summary-edit {
+	background: transparent;
+	border: 0;
+	color: #087c72;
+	cursor: pointer;
+	flex: 0 0 auto;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 700;
+	padding: 3px;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.mc-public-summary-edit:focus-visible {
+	border-radius: 3px;
+	outline: 2px solid #087c72;
+	outline-offset: 2px;
+}
+
+.mc-public-summary-value {
+	color: #243746;
+	font-size: 14px;
+	font-weight: 600;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.mc-public-summary-card dl {
+	display: grid;
+	gap: 7px 12px;
+	grid-template-columns: minmax(75px, auto) minmax(0, 1fr);
+	margin: 0;
+}
+
+.mc-public-summary-card dt {
+	color: #66757d;
+	font-size: 12px;
+}
+
+.mc-public-summary-card dd {
+	color: #243746;
+	font-size: 13px;
+	font-weight: 600;
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.mc-public-outcome {
+	border-radius: 14px;
+	padding: 20px;
+}
+
+.mc-public-outcome h2 {
+	font-size: 20px;
+	margin: 0 0 8px;
+}
+
+.mc-public-outcome p {
+	line-height: 1.7;
+	margin: 0;
+}
+
+.mc-public-outcome-booked {
+	background: #eff8f2;
+	border: 1px solid #b7d9c2;
+	color: #14532d;
+}
+
+.mc-public-outcome-lost,
+.mc-public-outcome-retry,
+.mc-public-booking-root .mc-public-booking-unavailable {
+	background: #fff8e8;
+	border: 1px solid #e8cf8d;
+	color: #624b12;
+}
+
+.mc-public-booking-root .mc-public-booking-unavailable {
+	border-radius: 14px;
+	margin: 0;
+	padding: 20px;
+}
+
+.mc-public-booking-root .mc-public-booking-unavailable h2 {
+	color: inherit;
+}
+
+@media (max-width: 599px) {
+	.mc-public-summary-cards {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.mc-public-summary-card {
+		padding: 12px;
+	}
+}

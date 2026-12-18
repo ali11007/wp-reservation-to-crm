@@ -396,8 +396,14 @@ export const BookingApp = ( {
 		clearErrors();
 		setBusy( true );
 		try {
+			const preserveExistingSelection =
+				selectedService?.serviceId === service.serviceId;
 			await releaseCurrentHoldSafely( 'change_service' );
 			setSelectedService( service );
+			if ( preserveExistingSelection ) {
+				setStepState( STEP_STATES.DOCTOR_SELECTION );
+				return;
+			}
 			setSelectedDoctor( null );
 			setSlotGrid( null );
 			setSelectedDate( '' );
@@ -536,6 +542,33 @@ export const BookingApp = ( {
 		} finally {
 			setBusy( false );
 		}
+	};
+
+	const handleEditService = async () => {
+		clearErrors();
+		setBusy( true );
+		try {
+			await releaseCurrentHoldSafely( 'change_service' );
+			setStepState( STEP_STATES.SERVICE_SELECTION );
+		} finally {
+			setBusy( false );
+		}
+	};
+
+	const handleEditDoctor = async () => {
+		clearErrors();
+		setBusy( true );
+		try {
+			await releaseCurrentHoldSafely( 'change_doctor' );
+			setStepState( STEP_STATES.DOCTOR_SELECTION );
+		} finally {
+			setBusy( false );
+		}
+	};
+
+	const handleEditPatient = () => {
+		clearErrors();
+		setStepState( STEP_STATES.DETAILS );
 	};
 
 	const handleCancelBooking = async () => {
@@ -802,6 +835,51 @@ export const BookingApp = ( {
 		await initializeFlow();
 	};
 
+	const renderSummaryCard = ( title, items, editLabel, onEdit ) =>
+		createElement(
+			'article',
+			{ className: 'mc-public-summary-card' },
+			createElement(
+				'div',
+				{ className: 'mc-public-summary-card-header' },
+				createElement( 'h3', {}, title ),
+				createElement(
+					'button',
+					{ type: 'button', className: 'mc-public-summary-edit', onClick: onEdit, disabled: busy },
+					editLabel
+				)
+			),
+			items.length === 1
+				? createElement( 'p', { className: 'mc-public-summary-value' }, items[0].value || '—' )
+				: createElement(
+					'dl',
+					{},
+					...items.flatMap( ( item ) => [
+						createElement( 'dt', { key: `${ item.key }-label` }, item.label ),
+						createElement( 'dd', { key: `${ item.key }-value` }, item.value || '—' ),
+					] )
+				)
+		);
+
+	const patientSummaryItems = [
+		{ key: 'first-name', label: copy.summaryFirstName, value: details.firstName },
+		{ key: 'last-name', label: copy.summaryLastName, value: details.lastName },
+		{ key: 'mobile', label: copy.summaryMobile, value: details.mobile },
+		{ key: 'age', label: copy.summaryAge, value: details.age },
+		{
+			key: 'gender',
+			label: copy.summaryGender,
+			value: details.gender === 'female' ? copy.genderFemale : details.gender === 'male' ? copy.genderMale : '',
+		},
+		...( Array.isArray( selectedService?.extras )
+			? selectedService.extras.filter( ( extra ) => details.extras?.[ extra.key ] ).map( ( extra ) => ( {
+				key: `extra-${ extra.key }`,
+				label: getLocalizedName( extra.labels, locale ),
+				value: details.extras[ extra.key ],
+			} ) )
+			: [] ),
+	];
+
 	const stepOrder = [
 		{ id: STEP_STATES.SERVICE_SELECTION, label: copy.progressService },
 		{ id: STEP_STATES.DOCTOR_SELECTION, label: copy.progressDoctor },
@@ -1043,14 +1121,20 @@ export const BookingApp = ( {
 					onClick: returnToSlotSelection,
 				} )
 			);
+		} else if ( stepState === STEP_STATES.UNAVAILABLE ) {
+			actions.push(
+				makePrimaryButton( copy.tryAgain, {
+					disabled: busy,
+					onClick: initializeFlow,
+				} )
+			);
 		}
 
 		return actions;
 	};
 
 	const renderFooter = () =>
-		stepState === STEP_STATES.LOADING ||
-		stepState === STEP_STATES.UNAVAILABLE
+		stepState === STEP_STATES.LOADING
 			? null
 			: createElement(
 					'footer',
@@ -1718,47 +1802,22 @@ export const BookingApp = ( {
 			stepState === STEP_STATES.SUBMITTING
 			? createElement(
 					'section',
-					{},
+					{ className: 'mc-public-summary-section' },
 					createElement( 'h2', {}, copy.summaryTitle ),
 					createElement( 'p', {}, copy.summaryHint ),
 					createElement(
-						'dl',
-						{ className: 'mc-public-summary-list' },
-						createElement( 'dt', {}, copy.summaryService ),
-						createElement(
-							'dd',
-							{},
-							getLocalizedName( selectedService?.names, locale )
-						),
-						createElement( 'dt', {}, copy.summaryDoctor ),
-						createElement(
-							'dd',
-							{},
-							getLocalizedName( selectedDoctor?.names, locale )
-						),
-						createElement( 'dt', {}, copy.summaryDate ),
-						createElement(
-							'dd',
-							{},
-							formatCalendarDateWithWeekday(
-								activeHold?.localDate,
-								locale
-							)
-						),
-						createElement( 'dt', {}, copy.summaryTime ),
-						createElement(
-							'dd',
-							{},
-							formatTime24h( activeHold?.localStartTime, locale )
-						),
-						createElement( 'dt', {}, copy.summaryTimezone ),
-						createElement(
-							'dd',
-							{},
-							activeHold?.siteTimezone || siteTimezone
-						)
-					),
-			  )
+						'div',
+						{ className: 'mc-public-summary-cards' },
+						renderSummaryCard( copy.summaryService, [ { key: 'service', label: copy.summaryService, value: getLocalizedName( selectedService?.names, locale ) } ], copy.editService, handleEditService ),
+						renderSummaryCard( copy.summaryDoctor, [ { key: 'doctor', label: copy.summaryDoctor, value: getLocalizedName( selectedDoctor?.names, locale ) } ], copy.editDoctor, handleEditDoctor ),
+						renderSummaryCard( copy.summaryAppointment, [
+							{ key: 'date', label: copy.summaryDate, value: formatCalendarDateWithWeekday( activeHold?.localDate, locale ) },
+							{ key: 'time', label: copy.summaryTime, value: formatTime24h( activeHold?.localStartTime, locale ) },
+							{ key: 'timezone', label: copy.summaryTimezone, value: activeHold?.siteTimezone || siteTimezone },
+						], copy.editAppointment, handleChangeSlot ),
+						renderSummaryCard( copy.summaryPatient, patientSummaryItems, copy.editPatient, handleEditPatient )
+					)
+				)
 			: null,
 		stepState === STEP_STATES.BOOKED ||
 			stepState === STEP_STATES.BOOKED_NEEDS_REVIEW
