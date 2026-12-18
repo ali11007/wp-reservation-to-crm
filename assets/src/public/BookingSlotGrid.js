@@ -1,25 +1,26 @@
 /**
- * Clinic-local 30-day calendar and slot-picker grid (FR-004 / UX / TZ §6 / IMP-037).
- *
- * All non-selectable states (unconfigured, unavailable, held, booked, past) render strictly as
- * uniform disabled controls without reasons or CRM indicators.
+ * Clinic-local 30-day calendar and slot-picker (FR-004 / UX / TZ §6 / IMP-037).
+ * Only dates in the server horizon are navigable, and only server-confirmed slots can be held.
  */
 
-import { createElement, useMemo } from '@wordpress/element';
 import {
-	buildCalendarWeeks,
+	createElement,
+	useEffect,
+	useMemo,
+	useState,
+} from '@wordpress/element';
+import {
+	buildCalendarMonths,
 	formatCalendarDate,
 	formatCalendarDateWithWeekday,
 	formatTime24h,
 	getWeekdayHeaders,
-	toPersianDigits,
 } from '../admin/calendar-locale';
 
 const formatDayChipNumber = ( localDate, locale ) => {
 	const formatted = formatCalendarDate( localDate, locale );
 	const parts = formatted.split( /[-/]/ );
-	const day = parts[ parts.length - 1 ] || formatted;
-	return locale === 'fa' ? toPersianDigits( day ) : day;
+	return parts[ parts.length - 1 ] || formatted;
 };
 
 export const BookingSlotGrid = ( {
@@ -27,6 +28,7 @@ export const BookingSlotGrid = ( {
 	selectedDate,
 	locale,
 	copy,
+	doctorName = '',
 	busy = false,
 	onSelectDate,
 	onSelectSlot,
@@ -34,6 +36,10 @@ export const BookingSlotGrid = ( {
 	const horizonDates = useMemo(
 		() => ( Array.isArray( grid?.horizonDates ) ? grid.horizonDates : [] ),
 		[ grid ]
+	);
+	const horizonDateSet = useMemo(
+		() => new Set( horizonDates ),
+		[ horizonDates ]
 	);
 	const slotsByDate = useMemo( () => {
 		const grouped = {};
@@ -49,17 +55,34 @@ export const BookingSlotGrid = ( {
 		}
 		return grouped;
 	}, [ grid ] );
-
-	const weeks = useMemo(
-		() => buildCalendarWeeks( horizonDates, locale ),
+	const months = useMemo(
+		() => buildCalendarMonths( horizonDates, locale ),
 		[ horizonDates, locale ]
 	);
 	const headers = useMemo( () => getWeekdayHeaders( locale ), [ locale ] );
-
 	const activeDate =
-		selectedDate && horizonDates.includes( selectedDate )
+		selectedDate && horizonDateSet.has( selectedDate )
 			? selectedDate
 			: horizonDates[ 0 ] || '';
+	const activeMonthKey = months.find( ( month ) =>
+		month.weeks.some( ( week ) => week.includes( activeDate ) )
+	)?.key;
+	const [ visibleMonthKey, setVisibleMonthKey ] = useState(
+		activeMonthKey || months[ 0 ]?.key || ''
+	);
+
+	useEffect( () => {
+		if ( activeMonthKey ) {
+			setVisibleMonthKey( activeMonthKey );
+		}
+	}, [ activeMonthKey ] );
+
+	const visibleMonthIndex = months.findIndex(
+		( month ) => month.key === visibleMonthKey
+	);
+	const safeMonthIndex =
+		visibleMonthIndex >= 0 ? visibleMonthIndex : 0;
+	const visibleMonth = months[ safeMonthIndex ];
 	const daySlots = activeDate ? slotsByDate[ activeDate ] || [] : [];
 
 	return createElement(
@@ -70,153 +93,217 @@ export const BookingSlotGrid = ( {
 					'p',
 					{ className: 'mc-public-timezone-note' },
 					`${ copy.siteTimezonePrefix }: ${ grid.siteTimezone }`
-			  )
+				)
 			: null,
 		createElement(
 			'div',
-			{ className: 'mc-public-calendar-scroll' },
+			{ className: 'mc-public-availability-layout' },
 			createElement(
-				'table',
+				'section',
 				{
-					className: 'mc-public-calendar-table',
-					role: 'grid',
+					className: 'mc-public-calendar-panel',
 					'aria-label': copy.chooseSlotTitle,
 				},
-				createElement(
-					'thead',
-					{},
-					createElement(
-						'tr',
-						{},
-						headers.map( ( h ) =>
+			createElement(
+				'h3',
+				{ className: 'mc-public-availability-heading' },
+				`${ copy.availabilityForDoctor } ${ doctorName }`
+			),
+			visibleMonth
+				? createElement(
+						'div',
+						{ className: 'mc-public-month-navigation' },
+						createElement(
+							'button',
+							{
+								type: 'button',
+								className: 'mc-public-month-nav-btn',
+								'aria-label': copy.monthPrevious,
+								disabled: busy || safeMonthIndex === 0,
+								onClick: () =>
+									setVisibleMonthKey( months[ safeMonthIndex - 1 ].key ),
+							},
+							createElement( 'span', { 'aria-hidden': 'true' }, '‹' )
+						),
+						createElement(
+							'strong',
+							{ className: 'mc-public-month-title', 'aria-live': 'polite' },
+							visibleMonth.label
+						),
+						createElement(
+							'button',
+							{
+								type: 'button',
+								className: 'mc-public-month-nav-btn',
+								'aria-label': copy.monthNext,
+								disabled:
+									busy || safeMonthIndex >= months.length - 1,
+								onClick: () =>
+									setVisibleMonthKey( months[ safeMonthIndex + 1 ].key ),
+							},
+							createElement( 'span', { 'aria-hidden': 'true' }, '›' )
+						)
+					)
+				: null,
+		visibleMonth
+				? createElement(
+						'div',
+						{ className: 'mc-public-calendar-scroll' },
+						createElement(
+							'table',
+							{
+								className: 'mc-public-calendar-table',
+								'aria-label': visibleMonth.label,
+							},
 							createElement(
-								'th',
-								{ key: h.dayIndex, scope: 'col' },
-								h.label
+								'thead',
+								{},
+								createElement(
+									'tr',
+									{},
+									headers.map( ( header ) =>
+										createElement(
+											'th',
+											{ key: header.dayIndex, scope: 'col' },
+											header.label
+										)
+									)
+								)
+							),
+							createElement(
+								'tbody',
+								{},
+								visibleMonth.weeks.map( ( week, weekIndex ) =>
+									createElement(
+										'tr',
+										{ key: `week-${ weekIndex }` },
+										week.map( ( date, dayIndex ) => {
+											if ( ! date ) {
+												return createElement( 'td', {
+													key: `empty-${ weekIndex }-${ dayIndex }`,
+													className: 'mc-public-day-empty',
+												} );
+											}
+
+											const inHorizon = horizonDateSet.has( date );
+											const isSelected = date === activeDate;
+											const hasAvailability = (
+												slotsByDate[ date ] || []
+											).some(
+												( slot ) => slot.selectable === true
+											);
+
+											return createElement(
+												'td',
+												{ key: date },
+												createElement(
+													'button',
+													{
+														type: 'button',
+														className: [
+															'mc-public-day-btn',
+															isSelected ? 'is-selected' : '',
+															! inHorizon || ! hasAvailability
+																? 'no-open'
+																: 'has-open',
+														]
+															.filter( Boolean )
+															.join( ' ' ),
+														'aria-pressed': isSelected,
+														'aria-label': formatCalendarDateWithWeekday(
+															date,
+															locale
+														),
+														disabled: busy || ! inHorizon,
+														onClick: () => {
+															setVisibleMonthKey( visibleMonth.key );
+															onSelectDate( date );
+														},
+													},
+													formatDayChipNumber( date, locale )
+												)
+											);
+										} )
+									)
+								)
 							)
 						)
 					)
+				: createElement( 'p', {}, copy.selectDatePrompt ),
+			createElement(
+				'ul',
+				{ className: 'mc-public-calendar-legend', 'aria-label': copy.chooseSlotTitle },
+				createElement(
+					'li',
+					{},
+					createElement( 'span', { className: 'is-available', 'aria-hidden': 'true' } ),
+					copy.calendarAvailable
 				),
 				createElement(
-					'tbody',
+					'li',
 					{},
-					weeks.map( ( week, weekIdx ) =>
-						createElement(
-							'tr',
-							{ key: `w-${ weekIdx }` },
-							week.map( ( dateStr, cellIdx ) => {
-								if ( ! dateStr ) {
-									return createElement( 'td', {
-										key: `empty-${ weekIdx }-${ cellIdx }`,
-										className: 'mc-public-day-empty',
-									} );
-								}
-
-								const isSelected = dateStr === activeDate;
-								const list = slotsByDate[ dateStr ] || [];
-								const hasSelectable = list.some(
-									( item ) => item.selectable === true
+					createElement( 'span', { className: 'is-unavailable', 'aria-hidden': 'true' } ),
+					copy.calendarUnavailable
+				)
+			)
+			),
+			createElement(
+				'section',
+				{
+					className: 'mc-public-times-panel',
+					'aria-label': copy.availableTimesHeading,
+				},
+			createElement(
+				'h3',
+				{ className: 'mc-public-day-slots-heading' },
+				activeDate
+					? `${ copy.slotsForDate } ${ formatCalendarDateWithWeekday( activeDate, locale ) }`
+					: copy.availableTimesHeading
+			),
+			! activeDate
+				? createElement( 'p', {}, copy.selectDatePrompt )
+				: daySlots.length === 0
+					? createElement( 'p', { role: 'status' }, copy.noSlotsForDate )
+					: createElement(
+							'div',
+							{
+								className: 'mc-public-slots-list',
+								role: 'group',
+								'aria-label': `${ copy.slotsForDate } ${ formatCalendarDateWithWeekday( activeDate, locale ) }`,
+								'aria-live': 'polite',
+								'aria-busy': busy,
+							},
+							daySlots.map( ( slot, index ) => {
+								const isSelectable =
+									slot.selectable === true &&
+									typeof slot.slotId === 'string';
+								const label = formatTime24h(
+									slot.localStartTime,
+									locale
 								);
 
 								return createElement(
-									'td',
+									'button',
 									{
-										key: dateStr,
-										className: isSelected
-											? 'mc-public-day-cell is-selected'
-											: 'mc-public-day-cell',
+										key:
+											slot.slotId ||
+											`slot-${ slot.localDate }-${ slot.localStartTime }-${ index }`,
+										type: 'button',
+										className: isSelectable
+											? 'mc-public-slot mc-public-slot-selectable'
+											: 'mc-public-slot mc-public-slot-disabled',
+										disabled: ! isSelectable || busy,
+										'aria-disabled': ! isSelectable || busy,
+										'aria-label': label,
+										onClick: isSelectable
+											? () => onSelectSlot( slot )
+											: undefined,
 									},
-									createElement(
-										'button',
-										{
-											type: 'button',
-											className: [
-												'mc-public-day-btn',
-												isSelected ? 'is-selected' : '',
-												hasSelectable
-													? 'has-open'
-													: 'no-open',
-											]
-												.filter( Boolean )
-												.join( ' ' ),
-											'aria-pressed': isSelected
-												? 'true'
-												: 'false',
-											'data-local-date': dateStr,
-											disabled: busy,
-											onClick: () =>
-												onSelectDate( dateStr ),
-										},
-										createElement(
-											'span',
-											{
-												className:
-													'mc-public-day-number',
-											},
-											formatDayChipNumber(
-												dateStr,
-												locale
-											)
-										)
-									)
+									label
 								);
 							} )
 						)
-					)
-				)
 			)
-		),
-		activeDate
-			? createElement(
-					'div',
-					{ className: 'mc-public-day-slots-section' },
-					createElement(
-						'h3',
-						{ className: 'mc-public-day-slots-heading' },
-						`${
-							copy.slotsForDate
-						} ${ formatCalendarDateWithWeekday(
-							activeDate,
-							locale
-						) }`
-					),
-					daySlots.length === 0
-						? createElement( 'p', {}, copy.noSlotsForDate )
-						: createElement(
-								'div',
-								{ className: 'mc-public-slots-list' },
-								daySlots.map( ( slot, idx ) => {
-									const isSelectable =
-										slot.selectable === true &&
-										typeof slot.slotId === 'string';
-									const label = formatTime24h(
-										slot.localStartTime,
-										locale
-									);
-
-									return createElement(
-										'button',
-										{
-											key:
-												slot.slotId ||
-												`slot-${ slot.localDate }-${ slot.localStartTime }-${ idx }`,
-											type: 'button',
-											className: isSelectable
-												? 'mc-public-slot mc-public-slot-selectable'
-												: 'mc-public-slot mc-public-slot-disabled',
-											disabled: ! isSelectable || busy,
-											'data-slot-status': isSelectable
-												? 'selectable'
-												: 'disabled',
-											onClick: isSelectable
-												? () => onSelectSlot( slot )
-												: undefined,
-										},
-										label
-									);
-								} )
-						  )
-			  )
-			: createElement( 'p', {}, copy.selectDatePrompt )
-	);
+			)
+		);
 };

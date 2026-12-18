@@ -105,6 +105,83 @@ export const buildCalendarWeeks = ( horizonDates, locale ) => {
 	return weeks;
 };
 
+const getCalendarMonthKey = ( localDate, locale ) => {
+	if ( locale === 'fa' ) {
+		const parts = PERSIAN_DATE_FORMATTER.formatToParts(
+			new Date( `${ localDate }T12:00:00Z` )
+		);
+		const year = parts.find( ( part ) => part.type === 'year' )?.value;
+		const month = parts.find( ( part ) => part.type === 'month' )?.value;
+		return `${ year }-${ month }`;
+	}
+	return localDate.slice( 0, 7 );
+};
+
+const shiftIsoDate = ( localDate, offset ) => {
+	const date = new Date( `${ localDate }T12:00:00Z` );
+	date.setUTCDate( date.getUTCDate() + offset );
+	return date.toISOString().slice( 0, 10 );
+};
+
+export const buildCalendarMonths = ( horizonDates, locale ) => {
+	if ( ! Array.isArray( horizonDates ) || horizonDates.length === 0 ) {
+		return [];
+	}
+
+	const monthKeys = [
+		...new Set(
+			horizonDates.map( ( localDate ) =>
+				getCalendarMonthKey( localDate, locale )
+			)
+		),
+	];
+	const weekdayOrder = getWeekdayOrder( locale );
+	const monthFormatter = new Intl.DateTimeFormat(
+		locale === 'fa' ? 'fa-IR-u-ca-persian' : locale,
+		{ timeZone: 'UTC', month: 'long', year: 'numeric' }
+	);
+
+	return monthKeys.map( ( key ) => {
+		const seedDate = horizonDates.find(
+			( localDate ) => getCalendarMonthKey( localDate, locale ) === key
+		);
+		let firstDate = seedDate;
+		let lastDate = seedDate;
+		while (
+			getCalendarMonthKey( shiftIsoDate( firstDate, -1 ), locale ) === key
+		) {
+			firstDate = shiftIsoDate( firstDate, -1 );
+		}
+		while (
+			getCalendarMonthKey( shiftIsoDate( lastDate, 1 ), locale ) === key
+		) {
+			lastDate = shiftIsoDate( lastDate, 1 );
+		}
+
+		const cells = Array.from(
+			{ length: Math.max( 0, weekdayOrder.indexOf( getGregorianDayOfWeek( firstDate ) ) ) },
+			() => null
+		);
+		for ( let date = firstDate; date <= lastDate; date = shiftIsoDate( date, 1 ) ) {
+			cells.push( date );
+		}
+		while ( cells.length % 7 !== 0 ) {
+			cells.push( null );
+		}
+
+		const weeks = [];
+		for ( let offset = 0; offset < cells.length; offset += 7 ) {
+			weeks.push( cells.slice( offset, offset + 7 ) );
+		}
+
+		return {
+			key,
+			label: monthFormatter.format( new Date( `${ seedDate }T12:00:00Z` ) ),
+			weeks,
+		};
+	} );
+};
+
 export const formatCalendarDate = ( localDate, locale ) => {
 	if ( ! localDate ) {
 		return '';

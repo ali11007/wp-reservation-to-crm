@@ -1247,6 +1247,10 @@ export const BookingApp = ( {
 								selectedDate,
 								locale,
 								copy,
+								doctorName: getLocalizedName(
+									selectedDoctor?.names,
+									locale
+								),
 								busy,
 								onSelectDate: handleSelectDate,
 								onSelectSlot: handleSelectSlot,
