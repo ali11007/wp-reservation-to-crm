@@ -1266,10 +1266,30 @@ export const BookingApp = ( {
 			: null,
 		stepState === STEP_STATES.LOADING
 			? createElement(
-					'p',
-					{ className: 'mc-booking-loading', role: 'status' },
-					copy.loading
-			  )
+					'div',
+					{
+						className: 'mc-booking-loading',
+						role: 'status',
+						'aria-busy': 'true',
+					},
+					createElement(
+						'p',
+						{ className: 'mc-public-loading-message' },
+						copy.loading
+					),
+					createElement(
+						'div',
+						{ className: 'mc-public-loading-skeleton', 'aria-hidden': 'true' },
+						...[ 1, 2, 3, 4 ].map( ( index ) =>
+							createElement(
+								'div',
+								{ key: index, className: 'mc-public-skeleton-card' },
+								createElement( 'span', { className: 'mc-public-skeleton-title' } ),
+								createElement( 'span', { className: 'mc-public-skeleton-detail' } )
+							)
+						)
+					)
+				  )
 			: null,
 		stepState === STEP_STATES.UNAVAILABLE
 			? createElement(
