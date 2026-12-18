@@ -121,6 +121,20 @@ export const BookingApp = ( {
 	}
 	const detailsFormId = `${ formInstanceId.current }-details`;
 	const termsFormId = `${ formInstanceId.current }-terms`;
+	const detailsFieldIds = {
+		firstName: `${ formInstanceId.current }-field-first-name`,
+		lastName: `${ formInstanceId.current }-field-last-name`,
+		age: `${ formInstanceId.current }-field-age`,
+		mobile: `${ formInstanceId.current }-field-mobile`,
+		gender: `${ formInstanceId.current }-field-gender`,
+	};
+	const detailsErrorIds = {
+		firstName: `${ formInstanceId.current }-error-first-name`,
+		lastName: `${ formInstanceId.current }-error-last-name`,
+		age: `${ formInstanceId.current }-error-age`,
+		mobile: `${ formInstanceId.current }-error-mobile`,
+		gender: `${ formInstanceId.current }-error-gender`,
+	};
 	const locale = [ 'fa', 'ar', 'en' ].includes( initialLocale )
 		? initialLocale
 		: 'fa';
@@ -1267,25 +1281,31 @@ export const BookingApp = ( {
 						'form',
 						{
 							id: detailsFormId,
+							className: 'mc-public-details-grid',
 							onSubmit: handleDetailsSubmit,
 							noValidate: true,
 						},
 						createElement(
 							'div',
-							{ className: 'mc-public-form-row' },
+							{ className: 'mc-public-form-row mc-public-field-first-name' },
 							createElement(
 								'label',
-								{ htmlFor: 'mc-field-first-name' },
-								copy.firstName
+								{ htmlFor: detailsFieldIds.firstName },
+								`${ copy.firstName } (${ copy.requiredBadge })`
 							),
 							createElement( 'input', {
-								id: 'mc-field-first-name',
+								id: detailsFieldIds.firstName,
 								type: 'text',
+								autoComplete: 'given-name',
+								required: true,
 								className: 'mc-public-input',
 								value: details.firstName,
 								'aria-invalid': fieldErrors.first_name
 									? 'true'
 									: 'false',
+								'aria-describedby': fieldErrors.first_name
+									? detailsErrorIds.firstName
+									: undefined,
 								onChange: ( e ) =>
 									setDetails( {
 										...details,
@@ -1295,27 +1315,32 @@ export const BookingApp = ( {
 							fieldErrors.first_name
 								? createElement(
 										'div',
-										{ className: 'mc-public-field-error' },
+										{ id: detailsErrorIds.firstName, className: 'mc-public-field-error' },
 										fieldErrors.first_name
 								  )
 								: null
 						),
 						createElement(
 							'div',
-							{ className: 'mc-public-form-row' },
+							{ className: 'mc-public-form-row mc-public-field-last-name' },
 							createElement(
 								'label',
-								{ htmlFor: 'mc-field-last-name' },
-								copy.lastName
+								{ htmlFor: detailsFieldIds.lastName },
+								`${ copy.lastName } (${ copy.requiredBadge })`
 							),
 							createElement( 'input', {
-								id: 'mc-field-last-name',
+								id: detailsFieldIds.lastName,
 								type: 'text',
+								autoComplete: 'family-name',
+								required: true,
 								className: 'mc-public-input',
 								value: details.lastName,
 								'aria-invalid': fieldErrors.last_name
 									? 'true'
 									: 'false',
+								'aria-describedby': fieldErrors.last_name
+									? detailsErrorIds.lastName
+									: undefined,
 								onChange: ( e ) =>
 									setDetails( {
 										...details,
@@ -1325,60 +1350,32 @@ export const BookingApp = ( {
 							fieldErrors.last_name
 								? createElement(
 										'div',
-										{ className: 'mc-public-field-error' },
+										{ id: detailsErrorIds.lastName, className: 'mc-public-field-error' },
 										fieldErrors.last_name
 								  )
 								: null
 						),
 						createElement(
 							'div',
-							{ className: 'mc-public-form-row' },
+							{ className: 'mc-public-form-row mc-public-field-age' },
 							createElement(
 								'label',
-								{ htmlFor: 'mc-field-mobile' },
-								copy.mobile
+								{ htmlFor: detailsFieldIds.age },
+								`${ copy.age } (${ copy.requiredBadge })`
 							),
 							createElement( 'input', {
-								id: 'mc-field-mobile',
-								type: 'tel',
-								dir: 'ltr',
-								className: 'mc-public-input',
-								placeholder: copy.mobileHint,
-								value: details.mobile,
-								'aria-invalid': fieldErrors.mobile
-									? 'true'
-									: 'false',
-								onChange: ( e ) =>
-									setDetails( {
-										...details,
-										mobile: e.target.value,
-									} ),
-							} ),
-							fieldErrors.mobile
-								? createElement(
-										'div',
-										{ className: 'mc-public-field-error' },
-										fieldErrors.mobile
-								  )
-								: null
-						),
-						createElement(
-							'div',
-							{ className: 'mc-public-form-row' },
-							createElement(
-								'label',
-								{ htmlFor: 'mc-field-age' },
-								copy.age
-							),
-							createElement( 'input', {
-								id: 'mc-field-age',
+								id: detailsFieldIds.age,
 								type: 'text',
 								inputMode: 'numeric',
+								required: true,
 								className: 'mc-public-input',
 								value: details.age,
 								'aria-invalid': fieldErrors.age
 									? 'true'
 									: 'false',
+								'aria-describedby': fieldErrors.age
+									? detailsErrorIds.age
+									: undefined,
 								onChange: ( e ) =>
 									setDetails( {
 										...details,
@@ -1388,28 +1385,79 @@ export const BookingApp = ( {
 							fieldErrors.age
 								? createElement(
 										'div',
-										{ className: 'mc-public-field-error' },
+										{ id: detailsErrorIds.age, className: 'mc-public-field-error' },
 										fieldErrors.age
 								  )
 								: null
 						),
 						createElement(
 							'div',
-							{ className: 'mc-public-form-row' },
+							{ className: 'mc-public-form-row mc-public-field-mobile' },
 							createElement(
 								'label',
-								{ htmlFor: 'mc-field-gender' },
-								copy.gender
+								{ htmlFor: detailsFieldIds.mobile },
+								`${ copy.mobile } (${ copy.requiredBadge })`
+							),
+							createElement( 'input', {
+								id: detailsFieldIds.mobile,
+								type: 'tel',
+								dir: 'ltr',
+								autoComplete: 'tel',
+								required: true,
+								className: 'mc-public-input',
+								value: details.mobile,
+								'aria-invalid': fieldErrors.mobile
+									? 'true'
+									: 'false',
+								'aria-describedby': [
+									`${ formInstanceId.current }-hint-mobile`,
+									fieldErrors.mobile ? detailsErrorIds.mobile : '',
+								]
+									.filter( Boolean )
+									.join( ' ' ),
+								onChange: ( e ) =>
+									setDetails( {
+										...details,
+										mobile: e.target.value,
+									} ),
+							} ),
+							createElement(
+								'span',
+								{
+									id: `${ formInstanceId.current }-hint-mobile`,
+									className: 'mc-public-field-hint',
+								},
+								copy.mobileHint
+							),
+							fieldErrors.mobile
+								? createElement(
+										'div',
+										{ id: detailsErrorIds.mobile, className: 'mc-public-field-error' },
+										fieldErrors.mobile
+								  )
+								: null
+						),
+						createElement(
+							'div',
+							{ className: 'mc-public-form-row mc-public-field-gender' },
+							createElement(
+								'label',
+								{ htmlFor: detailsFieldIds.gender },
+								`${ copy.gender } (${ copy.requiredBadge })`
 							),
 							createElement(
 								'select',
 								{
-									id: 'mc-field-gender',
+									id: detailsFieldIds.gender,
 									className: 'mc-public-input',
+									required: true,
 									value: details.gender,
 									'aria-invalid': fieldErrors.gender
 										? 'true'
 										: 'false',
+									'aria-describedby': fieldErrors.gender
+										? detailsErrorIds.gender
+										: undefined,
 									onChange: ( e ) =>
 										setDetails( {
 											...details,
@@ -1435,7 +1483,7 @@ export const BookingApp = ( {
 							fieldErrors.gender
 								? createElement(
 										'div',
-										{ className: 'mc-public-field-error' },
+										{ id: detailsErrorIds.gender, className: 'mc-public-field-error' },
 										fieldErrors.gender
 								  )
 								: null
@@ -1446,12 +1494,12 @@ export const BookingApp = ( {
 										'div',
 										{
 											key: extra.key,
-											className: 'mc-public-form-row',
+											className: 'mc-public-form-row mc-public-field-extra',
 										},
 										createElement(
 											'label',
 											{
-												htmlFor: `mc-extra-${ extra.key }`,
+												htmlFor: `${ formInstanceId.current }-extra-${ extra.key }`,
 											},
 											getLocalizedName(
 												extra.labels,
@@ -1459,12 +1507,23 @@ export const BookingApp = ( {
 											),
 											extra.required
 												? ` (${ copy.requiredBadge })`
-												: ''
+												: ` (${ copy.optionalBadge })`
 										),
-										createElement( 'input', {
-											id: `mc-extra-${ extra.key }`,
-											type: 'text',
-											className: 'mc-public-input',
+						createElement( 'input', {
+							id: `${ formInstanceId.current }-extra-${ extra.key }`,
+							type: 'text',
+							required: extra.required === true,
+							className: 'mc-public-input',
+							'aria-invalid': fieldErrors[
+								`extras.${ extra.key }`
+							]
+								? 'true'
+								: 'false',
+							'aria-describedby': fieldErrors[
+								`extras.${ extra.key }`
+							]
+								? `${ formInstanceId.current }-error-extra-${ extra.key }`
+								: undefined,
 											value:
 												details.extras[ extra.key ] ||
 												'',
@@ -1484,6 +1543,7 @@ export const BookingApp = ( {
 													{
 														className:
 															'mc-public-field-error',
+														id: `${ formInstanceId.current }-error-extra-${ extra.key }`,
 													},
 													fieldErrors[
 														`extras.${ extra.key }`
