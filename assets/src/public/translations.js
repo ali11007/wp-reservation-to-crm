@@ -25,6 +25,9 @@ const DICTIONARY = {
 		stepTermsCaptcha: 'قوانین و کد امنیتی',
 		stepSummary: 'بازبینی و ثبت',
 		loading: 'در حال بارگذاری اطلاعات رزرو نوبت...',
+		loadingDoctors: 'در حال بارگذاری لیست پزشکان...',
+		loadingSlots: 'در حال بارگذاری زمان‌های خالی...',
+		loadingVerification: 'در حال آماده‌سازی مرحله تأیید...',
 		unavailableTitle: 'رزرو آنلاین در دسترس نیست',
 		unavailableDefault:
 			'رزرو آنلاین نوبت در حال حاضر در دسترس نیست. لطفاً بعداً دوباره تلاش کنید.',
@@ -146,6 +149,9 @@ const DICTIONARY = {
 		stepTermsCaptcha: 'الشروط والتحقق',
 		stepSummary: 'المراجعة والتأكيد',
 		loading: 'جارٍ تحميل بيانات حجز المواعيد...',
+		loadingDoctors: 'جارٍ تحميل قائمة الأطباء...',
+		loadingSlots: 'جارٍ تحميل الأوقات المتاحة...',
+		loadingVerification: 'جارٍ تجهيز خطوة التحقق...',
 		unavailableTitle: 'الحجز الإلكتروني غير متاح',
 		unavailableDefault:
 			'الحجز الإلكتروني غير متاح حاليًا. يرجى المحاولة لاحقًا.',
@@ -264,6 +270,9 @@ const DICTIONARY = {
 		stepTermsCaptcha: 'Terms & CAPTCHA',
 		stepSummary: 'Summary',
 		loading: 'Loading appointment booking...',
+		loadingDoctors: 'Loading available doctors...',
+		loadingSlots: 'Loading available times...',
+		loadingVerification: 'Preparing verification step...',
 		unavailableTitle: 'Online booking unavailable',
 		unavailableDefault:
 			'Online appointment booking is currently unavailable. Please try again later.',

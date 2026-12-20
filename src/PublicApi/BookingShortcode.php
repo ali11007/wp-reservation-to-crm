@@ -150,12 +150,19 @@ final class BookingShortcode {
 		$loading_label  = $this->localized_loading_message( $locale );
 		$noscript_label = $this->localized_noscript_message( $locale );
 
+		$skeleton_card = '<div class="mc-public-skeleton-card"><span class="mc-public-skeleton-title"></span><span class="mc-public-skeleton-detail"></span></div>';
+		$skeleton_html = sprintf(
+			'<div class="mc-public-loading-skeleton" aria-hidden="true">%s</div>',
+			str_repeat( $skeleton_card, 4 )
+		);
+
 		return sprintf(
-			'<div class="mc-public-booking-root" lang="%s" dir="%s" data-mc-booking-config="%s" aria-live="polite"><p class="mc-booking-loading">%s</p><noscript><p class="mc-booking-error">%s</p></noscript></div>',
+			'<div class="mc-public-booking-root" lang="%s" dir="%s" data-mc-booking-config="%s" aria-live="polite"><div class="mc-booking-loading" role="status" aria-busy="true"><p class="mc-public-loading-message">%s</p>%s</div><noscript><p class="mc-booking-error">%s</p></noscript></div>',
 			Escaping::attr( $locale ),
 			Escaping::attr( $direction ),
 			Escaping::attr( $encoded_config ),
 			Escaping::html( $loading_label ),
+			$skeleton_html,
 			Escaping::html( $noscript_label )
 		);
 	}

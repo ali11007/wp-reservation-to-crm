@@ -33,6 +33,7 @@ import {
 } from './public/api';
 import { BookingSlotGrid } from './public/BookingSlotGrid';
 import { HoldCountdownBanner } from './public/HoldCountdownBanner';
+import { CaptchaPromptSkeleton, StepSkeleton } from './public/StepSkeleton';
 import { formatNumericDisplay, getTranslations } from './public/translations';
 import {
 	normalizeDigitsToAscii,
@@ -65,6 +66,8 @@ const EMPTY_DETAILS = {
 };
 
 let publicFormInstanceSequence = 0;
+
+const SKELETON_SHOW_DELAY_MS = 150;
 
 const UNAVAILABLE_CODES = [
 	'booking_unavailable',
@@ -145,6 +148,8 @@ export const BookingApp = ( {
 		: 'fa';
 	const [ stepState, setStepState ] = useState( STEP_STATES.LOADING );
 	const [ busy, setBusy ] = useState( false );
+	const [ pendingStep, setPendingStep ] = useState( null );
+	const [ refreshingCaptcha, setRefreshingCaptcha ] = useState( false );
 	const [ services, setServices ] = useState( [] );
 	const [ termsMap, setTermsMap ] = useState( { fa: '', ar: '', en: '' } );
 	const [ siteTimezone, setSiteTimezone ] = useState( '' );
@@ -169,16 +174,35 @@ export const BookingApp = ( {
 	const errorSummaryRef = useRef( null );
 	const submittingRef = useRef( false );
 	const mountedRef = useRef( true );
+	const transitionSeqRef = useRef( 0 );
+	const skeletonTimerRef = useRef( null );
+	const captchaTimerRef = useRef( null );
 	const copy = useMemo( () => getTranslations( locale ), [ locale ] );
 	const copyRef = useRef( copy );
 	copyRef.current = copy;
 	const dir = isRtlLocale( locale ) ? 'rtl' : 'ltr';
 
+	const clearSkeletonTimer = useCallback( () => {
+		if ( skeletonTimerRef.current !== null ) {
+			window.clearTimeout( skeletonTimerRef.current );
+			skeletonTimerRef.current = null;
+		}
+	}, [] );
+
+	const clearCaptchaTimer = useCallback( () => {
+		if ( captchaTimerRef.current !== null ) {
+			window.clearTimeout( captchaTimerRef.current );
+			captchaTimerRef.current = null;
+		}
+	}, [] );
+
 	useEffect( () => {
 		return () => {
 			mountedRef.current = false;
+			clearSkeletonTimer();
+			clearCaptchaTimer();
 		};
-	}, [] );
+	}, [ clearCaptchaTimer, clearSkeletonTimer ] );
 
 	const focusErrorSummary = useCallback( () => {
 		window.setTimeout( () => {
@@ -193,6 +217,46 @@ export const BookingApp = ( {
 		setFieldErrors( {} );
 	}, [] );
 
+	const beginTransition = useCallback(
+		( targetStep, { immediate = false, clearErr = true } = {} ) => {
+			transitionSeqRef.current += 1;
+			const seq = transitionSeqRef.current;
+			clearSkeletonTimer();
+			if ( clearErr ) {
+				clearErrors();
+			}
+			setBusy( true );
+			if ( immediate ) {
+				setPendingStep( targetStep );
+			} else {
+				setPendingStep( null );
+				skeletonTimerRef.current = window.setTimeout( () => {
+					skeletonTimerRef.current = null;
+					if (
+						mountedRef.current &&
+						transitionSeqRef.current === seq
+					) {
+						setPendingStep( targetStep );
+					}
+				}, SKELETON_SHOW_DELAY_MS );
+			}
+			return seq;
+		},
+		[ clearErrors, clearSkeletonTimer ]
+	);
+
+	const endTransition = useCallback(
+		( seq ) => {
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
+			clearSkeletonTimer();
+			setPendingStep( null );
+			setBusy( false );
+		},
+		[ clearSkeletonTimer ]
+	);
+
 	const handleExpiredHold = useCallback( async () => {
 		clearPersistedHold( storageKey );
 		setActiveHold( null );
@@ -202,11 +266,18 @@ export const BookingApp = ( {
 		setStepState( STEP_STATES.SLOT_SELECTION );
 
 		if ( selectedDoctor && selectedService ) {
+			const seq = beginTransition( STEP_STATES.SLOT_SELECTION, {
+				immediate: true,
+				clearErr: false,
+			} );
 			try {
 				const grid = await api.fetchSlots(
 					selectedDoctor.doctorId,
 					selectedService.serviceId
 				);
+				if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+					return;
+				}
 				setSlotGrid( grid );
 				if (
 					Array.isArray( grid.horizonDates ) &&
@@ -219,15 +290,27 @@ export const BookingApp = ( {
 					);
 				}
 			} catch ( err ) {
+				if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+					return;
+				}
 				if ( UNAVAILABLE_CODES.includes( err.code ) ) {
 					setUnavailableNotice(
 						err.message || copyRef.current.unavailableDefault
 					);
 					setStepState( STEP_STATES.UNAVAILABLE );
 				}
+			} finally {
+				endTransition( seq );
 			}
 		}
-	}, [ api, selectedDoctor, selectedService, storageKey ] );
+	}, [
+		api,
+		beginTransition,
+		endTransition,
+		selectedDoctor,
+		selectedService,
+		storageKey,
+	] );
 
 	// Countdown ticker synced strictly to server-returned UTC expiresAt without extending it.
 	useEffect( () => {
@@ -393,12 +476,20 @@ export const BookingApp = ( {
 	);
 
 	const handleSelectService = async ( service ) => {
-		clearErrors();
-		setBusy( true );
+		const preserveExistingSelection =
+			selectedService?.serviceId === service.serviceId;
+		if ( preserveExistingSelection && ! activeHold ) {
+			clearErrors();
+			setSelectedService( service );
+			setStepState( STEP_STATES.DOCTOR_SELECTION );
+			return;
+		}
+		const seq = beginTransition( STEP_STATES.DOCTOR_SELECTION );
 		try {
-			const preserveExistingSelection =
-				selectedService?.serviceId === service.serviceId;
 			await releaseCurrentHoldSafely( 'change_service' );
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			setSelectedService( service );
 			if ( preserveExistingSelection ) {
 				setStepState( STEP_STATES.DOCTOR_SELECTION );
@@ -411,9 +502,15 @@ export const BookingApp = ( {
 			setTermsAccepted( false );
 
 			const result = await api.fetchDoctors( service.serviceId );
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			setDoctors( Array.isArray( result.doctors ) ? result.doctors : [] );
 			setStepState( STEP_STATES.DOCTOR_SELECTION );
 		} catch ( err ) {
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			if ( UNAVAILABLE_CODES.includes( err.code ) ) {
 				setUnavailableNotice( err.message || copy.unavailableDefault );
 				setStepState( STEP_STATES.UNAVAILABLE );
@@ -422,7 +519,7 @@ export const BookingApp = ( {
 				focusErrorSummary();
 			}
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
@@ -430,15 +527,20 @@ export const BookingApp = ( {
 		if ( ! selectedService ) {
 			return;
 		}
-		clearErrors();
-		setBusy( true );
+		const seq = beginTransition( STEP_STATES.SLOT_SELECTION );
 		try {
 			await releaseCurrentHoldSafely( 'change_doctor' );
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			setSelectedDoctor( doctor );
 			const grid = await api.fetchSlots(
 				doctor.doctorId,
 				selectedService.serviceId
 			);
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			setSlotGrid( grid );
 			const firstDate =
 				Array.isArray( grid.horizonDates ) &&
@@ -448,6 +550,9 @@ export const BookingApp = ( {
 			setSelectedDate( firstDate );
 			setStepState( STEP_STATES.SLOT_SELECTION );
 		} catch ( err ) {
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			if ( UNAVAILABLE_CODES.includes( err.code ) ) {
 				setUnavailableNotice( err.message || copy.unavailableDefault );
 				setStepState( STEP_STATES.UNAVAILABLE );
@@ -456,7 +561,7 @@ export const BookingApp = ( {
 				focusErrorSummary();
 			}
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
@@ -478,8 +583,7 @@ export const BookingApp = ( {
 		) {
 			return;
 		}
-		clearErrors();
-		setBusy( true );
+		const seq = beginTransition( STEP_STATES.DETAILS );
 		try {
 			const res = await api.acquireOrReuseHold( {
 				slotId: slot.slotId,
@@ -487,6 +591,9 @@ export const BookingApp = ( {
 				serviceId: selectedService.serviceId,
 				holdId: activeHold ? activeHold.holdId : undefined,
 			} );
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			const nextHold = {
 				serviceId: selectedService.serviceId,
 				doctorId: selectedDoctor.doctorId,
@@ -505,6 +612,11 @@ export const BookingApp = ( {
 			);
 			setStepState( STEP_STATES.DETAILS );
 		} catch ( err ) {
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
+			clearSkeletonTimer();
+			setPendingStep( null );
 			if ( UNAVAILABLE_CODES.includes( err.code ) ) {
 				setUnavailableNotice( err.message || copy.unavailableDefault );
 				setStepState( STEP_STATES.UNAVAILABLE );
@@ -517,18 +629,19 @@ export const BookingApp = ( {
 					selectedDoctor.doctorId,
 					selectedService.serviceId
 				);
-				setSlotGrid( refreshed );
+				if ( mountedRef.current && transitionSeqRef.current === seq ) {
+					setSlotGrid( refreshed );
+				}
 			} catch ( refreshErr ) {
 				// Keep original hold error banner cleanly.
 			}
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
 	const handleChangeSlot = async () => {
-		clearErrors();
-		setBusy( true );
+		const seq = beginTransition( STEP_STATES.SLOT_SELECTION );
 		try {
 			await releaseCurrentHoldSafely( 'change_selection' );
 			if ( selectedDoctor && selectedService ) {
@@ -536,33 +649,48 @@ export const BookingApp = ( {
 					selectedDoctor.doctorId,
 					selectedService.serviceId
 				);
+				if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+					return;
+				}
 				setSlotGrid( grid );
 			}
 			setStepState( STEP_STATES.SLOT_SELECTION );
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
 	const handleEditService = async () => {
-		clearErrors();
-		setBusy( true );
+		if ( ! activeHold ) {
+			clearErrors();
+			setStepState( STEP_STATES.SERVICE_SELECTION );
+			return;
+		}
+		const seq = beginTransition( STEP_STATES.SERVICE_SELECTION );
 		try {
 			await releaseCurrentHoldSafely( 'change_service' );
-			setStepState( STEP_STATES.SERVICE_SELECTION );
+			if ( mountedRef.current && transitionSeqRef.current === seq ) {
+				setStepState( STEP_STATES.SERVICE_SELECTION );
+			}
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
 	const handleEditDoctor = async () => {
-		clearErrors();
-		setBusy( true );
+		if ( ! activeHold ) {
+			clearErrors();
+			setStepState( STEP_STATES.DOCTOR_SELECTION );
+			return;
+		}
+		const seq = beginTransition( STEP_STATES.DOCTOR_SELECTION );
 		try {
 			await releaseCurrentHoldSafely( 'change_doctor' );
-			setStepState( STEP_STATES.DOCTOR_SELECTION );
+			if ( mountedRef.current && transitionSeqRef.current === seq ) {
+				setStepState( STEP_STATES.DOCTOR_SELECTION );
+			}
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
@@ -572,10 +700,23 @@ export const BookingApp = ( {
 	};
 
 	const handleCancelBooking = async () => {
-		clearErrors();
-		setBusy( true );
+		if ( ! activeHold ) {
+			clearErrors();
+			setSelectedDoctor( null );
+			setSelectedService( null );
+			setSlotGrid( null );
+			setSelectedDate( '' );
+			setDetails( EMPTY_DETAILS );
+			setTermsAccepted( false );
+			setStepState( STEP_STATES.SERVICE_SELECTION );
+			return;
+		}
+		const seq = beginTransition( STEP_STATES.SERVICE_SELECTION );
 		try {
 			await releaseCurrentHoldSafely( 'cancel' );
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			setSelectedDoctor( null );
 			setSelectedService( null );
 			setSlotGrid( null );
@@ -584,7 +725,7 @@ export const BookingApp = ( {
 			setTermsAccepted( false );
 			setStepState( STEP_STATES.SERVICE_SELECTION );
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
@@ -599,13 +740,21 @@ export const BookingApp = ( {
 			return;
 		}
 
-		setBusy( true );
-		try {
-			if ( ! captcha ) {
-				await loadCaptchaChallenge( locale );
-			}
+		if ( captcha ) {
 			setStepState( STEP_STATES.TERMS_CAPTCHA );
+			return;
+		}
+
+		const seq = beginTransition( STEP_STATES.TERMS_CAPTCHA );
+		try {
+			await loadCaptchaChallenge( locale );
+			if ( mountedRef.current && transitionSeqRef.current === seq ) {
+				setStepState( STEP_STATES.TERMS_CAPTCHA );
+			}
 		} catch ( err ) {
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			if ( UNAVAILABLE_CODES.includes( err.code ) ) {
 				setUnavailableNotice( err.message || copy.unavailableDefault );
 				setStepState( STEP_STATES.UNAVAILABLE );
@@ -614,7 +763,7 @@ export const BookingApp = ( {
 				focusErrorSummary();
 			}
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
@@ -788,14 +937,16 @@ export const BookingApp = ( {
 	};
 
 	const returnToSlotSelection = async () => {
-		clearErrors();
-		setBusy( true );
+		const seq = beginTransition( STEP_STATES.SLOT_SELECTION );
 		try {
 			if ( selectedDoctor && selectedService ) {
 				const grid = await api.fetchSlots(
 					selectedDoctor.doctorId,
 					selectedService.serviceId
 				);
+				if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+					return;
+				}
 				setSlotGrid( grid );
 				if (
 					Array.isArray( grid.horizonDates ) &&
@@ -809,6 +960,9 @@ export const BookingApp = ( {
 			}
 			await initializeFlow();
 		} catch ( err ) {
+			if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				return;
+			}
 			if ( UNAVAILABLE_CODES.includes( err.code ) ) {
 				setUnavailableNotice( err.message || copy.unavailableDefault );
 				setStepState( STEP_STATES.UNAVAILABLE );
@@ -817,7 +971,7 @@ export const BookingApp = ( {
 				setStepState( STEP_STATES.SERVICE_SELECTION );
 			}
 		} finally {
-			setBusy( false );
+			endTransition( seq );
 		}
 	};
 
@@ -906,14 +1060,34 @@ export const BookingApp = ( {
 		stepState !== STEP_STATES.SLOT_LOST &&
 		stepState !== STEP_STATES.RETRY;
 	const allFieldErrorMessages = Object.values( fieldErrors );
+	const getSkeletonMessage = ( variant ) => {
+		if ( variant === STEP_STATES.DOCTOR_SELECTION ) {
+			return copy.loadingDoctors;
+		}
+		if ( variant === STEP_STATES.SLOT_SELECTION ) {
+			return copy.loadingSlots;
+		}
+		if ( variant === STEP_STATES.DETAILS ) {
+			return copy.holdingSlot;
+		}
+		if ( variant === STEP_STATES.TERMS_CAPTCHA ) {
+			return copy.loadingVerification;
+		}
+		return copy.loading;
+	};
 	const showHoldBanner =
 		activeHold &&
+		pendingStep !== STEP_STATES.SERVICE_SELECTION &&
+		pendingStep !== STEP_STATES.DOCTOR_SELECTION &&
+		pendingStep !== STEP_STATES.SLOT_SELECTION &&
 		[
 			STEP_STATES.DETAILS,
 			STEP_STATES.TERMS_CAPTCHA,
 			STEP_STATES.SUMMARY,
 			STEP_STATES.SUBMITTING,
 		].includes( stepState );
+	const showPendingSkeleton =
+		stepState !== STEP_STATES.LOADING && pendingStep !== null;
 	const busyState = busy || stepState === STEP_STATES.SUBMITTING;
 
 	const renderHeader = () =>
@@ -1218,6 +1392,25 @@ export const BookingApp = ( {
 		)
 	);
 
+	let captchaPromptElement = null;
+	if ( refreshingCaptcha ) {
+		captchaPromptElement = createElement( CaptchaPromptSkeleton, {
+			label: copy.loadingVerification,
+		} );
+	} else if ( captcha ) {
+		captchaPromptElement = createElement(
+			'div',
+			{
+				className: 'mc-public-captcha-prompt',
+				id: captchaPromptId,
+				dir: captcha.direction || dir,
+				role: 'status',
+				'aria-live': 'polite',
+			},
+			captcha.prompt
+		);
+	}
+
 	return createElement(
 		'div',
 		{
@@ -1265,33 +1458,21 @@ export const BookingApp = ( {
 			  } )
 			: null,
 		stepState === STEP_STATES.LOADING
-			? createElement(
-					'div',
-					{
-						className: 'mc-booking-loading',
-						role: 'status',
-						'aria-busy': 'true',
-					},
-					createElement(
-						'p',
-						{ className: 'mc-public-loading-message' },
-						copy.loading
-					),
-					createElement(
-						'div',
-						{ className: 'mc-public-loading-skeleton', 'aria-hidden': 'true' },
-						...[ 1, 2, 3, 4 ].map( ( index ) =>
-							createElement(
-								'div',
-								{ key: index, className: 'mc-public-skeleton-card' },
-								createElement( 'span', { className: 'mc-public-skeleton-title' } ),
-								createElement( 'span', { className: 'mc-public-skeleton-detail' } )
-							)
-						)
-					)
-				  )
+			? createElement( StepSkeleton, {
+					variant: STEP_STATES.SERVICE_SELECTION,
+					message: copy.loading,
+					isInitial: true,
+			  } )
 			: null,
-		stepState === STEP_STATES.UNAVAILABLE
+		showPendingSkeleton
+			? createElement( StepSkeleton, {
+					variant: pendingStep,
+					message: getSkeletonMessage( pendingStep ),
+					showHoldPlaceholder:
+						pendingStep === STEP_STATES.DETAILS && ! activeHold,
+			  } )
+			: null,
+		! showPendingSkeleton && stepState === STEP_STATES.UNAVAILABLE
 			? createElement(
 					'section',
 					{
@@ -1306,7 +1487,7 @@ export const BookingApp = ( {
 					)
 			  )
 			: null,
-		stepState === STEP_STATES.SERVICE_SELECTION
+		! showPendingSkeleton && stepState === STEP_STATES.SERVICE_SELECTION
 			? createElement(
 					'section',
 					{},
@@ -1329,7 +1510,7 @@ export const BookingApp = ( {
 						)
 				)
 			: null,
-		stepState === STEP_STATES.DOCTOR_SELECTION
+		! showPendingSkeleton && stepState === STEP_STATES.DOCTOR_SELECTION
 			? createElement(
 					'section',
 					{},
@@ -1352,18 +1533,11 @@ export const BookingApp = ( {
 						)
 				)
 			: null,
-		stepState === STEP_STATES.SLOT_SELECTION
+		! showPendingSkeleton && stepState === STEP_STATES.SLOT_SELECTION
 			? createElement(
 					'section',
 					{},
 					createElement( 'h2', {}, copy.chooseSlotTitle ),
-					busy
-						? createElement(
-								'p',
-								{ role: 'status' },
-								copy.holdingSlot
-						  )
-						: null,
 					slotGrid
 						? createElement( BookingSlotGrid, {
 								grid: slotGrid,
@@ -1381,7 +1555,7 @@ export const BookingApp = ( {
 						: null,
 			  )
 			: null,
-		stepState === STEP_STATES.DETAILS
+		! showPendingSkeleton && stepState === STEP_STATES.DETAILS
 			? createElement(
 					'section',
 					{},
@@ -1665,7 +1839,7 @@ export const BookingApp = ( {
 					)
 			  )
 			: null,
-		stepState === STEP_STATES.TERMS_CAPTCHA
+		! showPendingSkeleton && stepState === STEP_STATES.TERMS_CAPTCHA
 			? createElement(
 					'section',
 					{ className: 'mc-public-verification-section' },
@@ -1741,19 +1915,7 @@ export const BookingApp = ( {
 								{ id: `${ formInstanceId.current }-captcha-instructions`, className: 'mc-public-captcha-instructions' },
 								copy.captchaPromptLabel
 							),
-							captcha
-								? createElement(
-									'div',
-									{
-										className: 'mc-public-captcha-prompt',
-										id: captchaPromptId,
-										dir: captcha.direction || dir,
-										role: 'status',
-										'aria-live': 'polite',
-									},
-									captcha.prompt
-								  )
-								: null,
+							captchaPromptElement,
 							createElement(
 								'button',
 								{
@@ -1762,6 +1924,17 @@ export const BookingApp = ( {
 									disabled: busy,
 									onClick: async () => {
 									setBusy( true );
+									clearCaptchaTimer();
+									setRefreshingCaptcha( false );
+									captchaTimerRef.current = window.setTimeout(
+										() => {
+											captchaTimerRef.current = null;
+											if ( mountedRef.current ) {
+												setRefreshingCaptcha( true );
+											}
+										},
+										SKELETON_SHOW_DELAY_MS
+									);
 									try {
 										await loadCaptchaChallenge( locale );
 										setFieldErrors( ( previous ) => {
@@ -1774,7 +1947,11 @@ export const BookingApp = ( {
 										setErrorBanner( err.message || '' );
 										focusErrorSummary();
 									} finally {
-										setBusy( false );
+										clearCaptchaTimer();
+										if ( mountedRef.current ) {
+											setRefreshingCaptcha( false );
+											setBusy( false );
+										}
 									}
 								},
 							},
@@ -1818,8 +1995,9 @@ export const BookingApp = ( {
 			)
 			)
 			: null,
-		stepState === STEP_STATES.SUMMARY ||
-			stepState === STEP_STATES.SUBMITTING
+		! showPendingSkeleton &&
+			( stepState === STEP_STATES.SUMMARY ||
+				stepState === STEP_STATES.SUBMITTING )
 			? createElement(
 					'section',
 					{ className: 'mc-public-summary-section' },
@@ -1839,8 +2017,9 @@ export const BookingApp = ( {
 					)
 				)
 			: null,
-		stepState === STEP_STATES.BOOKED ||
-			stepState === STEP_STATES.BOOKED_NEEDS_REVIEW
+		! showPendingSkeleton &&
+			( stepState === STEP_STATES.BOOKED ||
+				stepState === STEP_STATES.BOOKED_NEEDS_REVIEW )
 			? createElement(
 					'section',
 					{
@@ -1851,7 +2030,7 @@ export const BookingApp = ( {
 					createElement( 'p', {}, copy.bookedMessage ),
 			  )
 			: null,
-		stepState === STEP_STATES.SLOT_LOST
+		! showPendingSkeleton && stepState === STEP_STATES.SLOT_LOST
 			? createElement(
 					'section',
 					{
@@ -1862,7 +2041,7 @@ export const BookingApp = ( {
 					createElement( 'p', {}, copy.slotLostMessage ),
 			  )
 			: null,
-		stepState === STEP_STATES.RETRY
+		! showPendingSkeleton && stepState === STEP_STATES.RETRY
 			? createElement(
 					'section',
 					{
