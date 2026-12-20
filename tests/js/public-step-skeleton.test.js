@@ -604,7 +604,7 @@ describe( 'Public booking step-matched skeleton loading', () => {
 		).toBeNull();
 		expect( container.textContent ).toContain( '6 + 2 = ?' );
 
-		// 6. Sync client validation on terms_captcha never shows a skeleton
+		// 6. Sync client validation & transition terms_captcha -> summary never show a skeleton
 		await act( async () => {
 			container
 				.querySelector( 'form' )
@@ -619,11 +619,50 @@ describe( 'Public booking step-matched skeleton loading', () => {
 		expect(
 			container.querySelector( '.mc-public-error-summary' )
 		).toBeTruthy();
-		// Pre-existing React warning from captchaAnswer input missing onChange (intentionally left untouched).
-		expect( console ).toHaveErrored();
-		// eslint-disable-next-line no-console
-		expect( console.error.mock.calls[ 0 ][ 0 ] ).toContain(
-			'You provided a `value` prop to a form field without an `onChange` handler.'
+
+		const checkbox = container.querySelector( 'input[type="checkbox"]' );
+		await act( async () => {
+			const desc = Object.getOwnPropertyDescriptor(
+				window.HTMLInputElement.prototype,
+				'checked'
+			);
+			desc.set.call( checkbox, true );
+			checkbox.dispatchEvent( new Event( 'click', { bubbles: true } ) );
+			checkbox.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		} );
+		const captchaInput = container.querySelector(
+			'input[inputmode="numeric"]'
+		);
+		await changeInputValue( captchaInput, 'abc' );
+		await act( async () => {
+			container
+				.querySelector( 'form' )
+				.dispatchEvent(
+					new Event( 'submit', { bubbles: true, cancelable: true } )
+				);
+		} );
+		expect( getRootEl().getAttribute( 'data-step-state' ) ).toBe(
+			STEP_STATES.TERMS_CAPTCHA
+		);
+		expect(
+			container.querySelector( '.mc-public-error-summary' ).textContent
+		).toContain( 'CAPTCHA answer must be a whole number.' );
+
+		await changeInputValue( captchaInput, '۸' );
+		expect( captchaInput.value ).toBe( '۸' );
+		await act( async () => {
+			container
+				.querySelector( 'form' )
+				.dispatchEvent(
+					new Event( 'submit', { bubbles: true, cancelable: true } )
+				);
+		} );
+		await act( async () => {
+			jest.advanceTimersByTime( 300 );
+		} );
+		expect( getSkeleton() ).toBeNull();
+		expect( getRootEl().getAttribute( 'data-step-state' ) ).toBe(
+			STEP_STATES.SUMMARY
 		);
 	} );
 

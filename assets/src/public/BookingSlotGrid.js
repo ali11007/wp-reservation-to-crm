@@ -16,6 +16,7 @@ import {
 	formatTime24h,
 	getWeekdayHeaders,
 } from '../admin/calendar-locale';
+import { formatTimezoneLabel } from './translations';
 
 const formatDayChipNumber = ( localDate, locale ) => {
 	const formatted = formatCalendarDate( localDate, locale );
@@ -29,6 +30,7 @@ export const BookingSlotGrid = ( {
 	locale,
 	copy,
 	doctorName = '',
+	timezoneLabel = '',
 	busy = false,
 	onSelectDate,
 	onSelectSlot,
@@ -92,7 +94,9 @@ export const BookingSlotGrid = ( {
 			? createElement(
 					'p',
 					{ className: 'mc-public-timezone-note' },
-					`${ copy.siteTimezonePrefix }: ${ grid.siteTimezone }`
+					`${ copy.siteTimezonePrefix }: ${
+						timezoneLabel || formatTimezoneLabel( grid.siteTimezone )
+					}`
 				)
 			: null,
 		createElement(

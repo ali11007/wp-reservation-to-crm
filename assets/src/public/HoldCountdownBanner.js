@@ -4,13 +4,14 @@
 
 import { createElement } from '@wordpress/element';
 import { formatCalendarDate, formatTime24h } from '../admin/calendar-locale';
-import { formatCountdownMmSs } from './translations';
+import { formatCountdownMmSs, formatTimezoneLabel } from './translations';
 
 export const HoldCountdownBanner = ( {
 	hold,
 	remainingMs,
 	locale,
 	copy,
+	timezoneLabel = '',
 	busy = false,
 	onCancel,
 } ) => {
@@ -36,7 +37,9 @@ export const HoldCountdownBanner = ( {
 			createElement(
 				'div',
 				{ className: 'mc-public-hold-meta' },
-				`${ formattedDate } · ${ formattedTime } (${ hold.siteTimezone })`
+				`${ formattedDate } · ${ formattedTime } (${
+					timezoneLabel || formatTimezoneLabel( hold.siteTimezone )
+				})`
 			),
 			createElement(
 				'div',

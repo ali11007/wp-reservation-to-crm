@@ -15,6 +15,7 @@ use MahanClinic\Booking\Support\AssetRegistry;
 use MahanClinic\Booking\Support\Database\UtcSessionException;
 use MahanClinic\Booking\Support\Escaping;
 use MahanClinic\Booking\Support\Localization;
+use MahanClinic\Booking\Support\Time\TimezoneLabelResolver;
 
 /**
  * Registers [mahan_clinic_booking] and renders an accessible mount container without leaking CRM secrets or loading assets on unrelated pages.
@@ -133,9 +134,11 @@ final class BookingShortcode {
 
 		$this->assets->enqueue_public_assets();
 
-		$config = [
-			'restRoot'      => $this->rest_root(),
-			'initialLocale' => $locale,
+		$site_timezone = function_exists( 'wp_timezone_string' ) ? (string) wp_timezone_string() : '';
+		$config        = [
+			'restRoot'          => $this->rest_root(),
+			'initialLocale'     => $locale,
+			'siteTimezoneLabel' => TimezoneLabelResolver::resolve( $site_timezone, $locale ),
 		];
 
 		$encoded_config = function_exists( 'wp_json_encode' )

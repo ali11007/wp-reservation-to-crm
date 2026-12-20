@@ -19,7 +19,6 @@
 	overflow: hidden;
 	padding: 0;
 	width: 100%;
-	font-family: Vazirmatn, Tahoma, sans-serif;
 }
 
 .mc-public-booking-root[data-mc-mounted='1'] {
@@ -303,7 +302,6 @@
 	--mc-card-radius: 12px;
 	--mc-control-height: 44px;
 	color: var(--mc-navy);
-	font-family: Vazirmatn, Tahoma, sans-serif;
 	line-height: 1.55;
 	text-size-adjust: 100%;
 }
@@ -337,11 +335,14 @@
 	box-sizing: border-box;
 }
 
+.mc-public-booking-root :is(ul, ol) li {
+	margin-bottom: 0;
+}
+
 .mc-public-booking-root .mc-public-clinic-header {
 	align-items: center;
 	background: var(--mc-navy);
 	color: #ffffff;
-	direction: ltr;
 	display: flex;
 	flex: 0 0 68px;
 	gap: 11px;
@@ -349,6 +350,14 @@
 	overflow: hidden;
 	padding: 0 24px;
 	width: 100%;
+}
+
+.mc-public-booking-root[dir='rtl'] .mc-public-clinic-header {
+	flex-direction: row-reverse;
+}
+
+.mc-public-booking-root[dir='ltr'] .mc-public-clinic-header {
+	flex-direction: row;
 }
 
 .mc-public-booking-root .mc-public-online-badge {
@@ -378,7 +387,11 @@
 	flex: 1 1 auto;
 	flex-direction: column;
 	min-width: 0;
-	text-align: right;
+	text-align: start;
+}
+
+.mc-public-booking-root[dir='ltr'] .mc-public-clinic-identity {
+	text-align: end;
 }
 
 .mc-public-booking-root .mc-public-clinic-identity strong {
@@ -515,7 +528,6 @@
 	align-items: center;
 	background: #faf8f3;
 	border-top: 1px solid #e5e1d8;
-	direction: ltr;
 	display: flex;
 	flex: 0 0 68px;
 	gap: 12px;
@@ -524,6 +536,14 @@
 	overflow: hidden;
 	padding: 0 24px;
 	width: 100%;
+}
+
+.mc-public-booking-root[dir='rtl'] .mc-public-footer {
+	flex-direction: row-reverse;
+}
+
+.mc-public-booking-root[dir='ltr'] .mc-public-footer {
+	flex-direction: row;
 }
 
 .mc-public-booking-root .mc-public-footer-actions {
@@ -556,24 +576,27 @@
 	width: 15px;
 }
 
-.mc-public-booking-root[dir='ltr'] .mc-public-action-arrow.is-forward,
-.mc-public-booking-root[dir='rtl'] .mc-public-action-arrow.is-back {
+.mc-public-booking-root[dir='ltr'] .mc-public-action-arrow.is-forward {
 	transform: scaleX(-1);
 }
 
 .mc-public-booking-root .mc-public-privacy-note {
 	align-items: center;
 	color: #5f6261;
-	direction: ltr;
 	display: flex;
 	flex: 1 1 auto;
 	font-size: 11px;
 	gap: 6px;
-	justify-content: flex-end;
+	justify-content: flex-start;
 	line-height: 16px;
 	margin: 0;
 	min-width: 0;
-	text-align: right;
+	text-align: start;
+}
+
+.mc-public-booking-root[dir='ltr'] .mc-public-privacy-note {
+	justify-content: flex-end;
+	text-align: end;
 }
 
 .mc-public-booking-root .mc-public-privacy-note img {
@@ -829,10 +852,6 @@
 	opacity: 0.45;
 }
 
-.mc-public-booking-root[dir='rtl'] .mc-public-month-nav-btn span {
-	transform: scaleX(-1);
-}
-
 .mc-public-booking-root .mc-public-calendar-scroll {
 	width: 100%;
 }
@@ -845,7 +864,7 @@
 
 .mc-public-booking-root .mc-public-calendar-table th {
 	color: #777b77;
-	font-size: 10px;
+	font-size: 8px;
 	font-weight: 600;
 	height: 28px;
 	padding: 2px;
@@ -1287,10 +1306,6 @@
 		padding: 12px;
 	}
 
-	.mc-public-booking-root .mc-public-calendar-table th {
-		font-size: 9px;
-	}
-
 	.mc-public-booking-root .mc-public-day-btn {
 		font-size: 11px;
 	}
@@ -1313,7 +1328,7 @@
 		font-size: 10px;
 		gap: 5px;
 		min-width: 0;
-		text-align: end;
+		text-align: start;
 	}
 }
 

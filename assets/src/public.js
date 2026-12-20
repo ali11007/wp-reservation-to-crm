@@ -34,7 +34,11 @@ import {
 import { BookingSlotGrid } from './public/BookingSlotGrid';
 import { HoldCountdownBanner } from './public/HoldCountdownBanner';
 import { CaptchaPromptSkeleton, StepSkeleton } from './public/StepSkeleton';
-import { formatNumericDisplay, getTranslations } from './public/translations';
+import {
+	formatNumericDisplay,
+	formatTimezoneLabel,
+	getTranslations,
+} from './public/translations';
 import {
 	normalizeDigitsToAscii,
 	validateCustomerDetails,
@@ -114,6 +118,7 @@ const formatGenderRuleText = ( genderRule, copy ) => {
 export const BookingApp = ( {
 	restRoot = '/wp-json/mahan-clinic/v1',
 	initialLocale = 'fa',
+	siteTimezoneLabel = '',
 	storageKey,
 } ) => {
 	const api = useMemo( () => createPublicApi( { restRoot } ), [ restRoot ] );
@@ -775,8 +780,13 @@ export const BookingApp = ( {
 		if ( ! termsAccepted ) {
 			errs.terms_accepted = copy.errTermsRequired;
 		}
-		if ( normalizeDigitsToAscii( captchaAnswer ).trim() === '' ) {
+		const normalizedCaptcha = normalizeDigitsToAscii(
+			captchaAnswer
+		).trim();
+		if ( normalizedCaptcha === '' ) {
 			errs.captcha = copy.errCaptchaRequired;
+		} else if ( ! /^\d+$/.test( normalizedCaptcha ) ) {
+			errs.captcha = copy.errCaptchaInvalidFormat;
 		}
 
 		if ( Object.keys( errs ).length > 0 ) {
@@ -1018,7 +1028,13 @@ export const BookingApp = ( {
 	const patientSummaryItems = [
 		{ key: 'first-name', label: copy.summaryFirstName, value: details.firstName },
 		{ key: 'last-name', label: copy.summaryLastName, value: details.lastName },
-		{ key: 'mobile', label: copy.summaryMobile, value: details.mobile },
+		{
+			key: 'mobile',
+			label: copy.summaryMobile,
+			value: details.mobile
+				? createElement( 'bdi', { dir: 'ltr' }, details.mobile )
+				: '',
+		},
 		{ key: 'age', label: copy.summaryAge, value: details.age },
 		{
 			key: 'gender',
@@ -1075,6 +1091,11 @@ export const BookingApp = ( {
 		}
 		return copy.loading;
 	};
+	const resolveTimezoneDisplay = useCallback(
+		( tz ) => formatTimezoneLabel( tz, siteTimezone, siteTimezoneLabel ),
+		[ siteTimezone, siteTimezoneLabel ]
+	);
+
 	const showHoldBanner =
 		activeHold &&
 		pendingStep !== STEP_STATES.SERVICE_SELECTION &&
@@ -1403,7 +1424,7 @@ export const BookingApp = ( {
 			{
 				className: 'mc-public-captcha-prompt',
 				id: captchaPromptId,
-				dir: captcha.direction || dir,
+				dir: 'ltr',
 				role: 'status',
 				'aria-live': 'polite',
 			},
@@ -1453,6 +1474,9 @@ export const BookingApp = ( {
 					remainingMs,
 					locale,
 					copy,
+					timezoneLabel: resolveTimezoneDisplay(
+						activeHold.siteTimezone
+					),
 					busy: busy || stepState === STEP_STATES.SUBMITTING,
 					onCancel: handleCancelBooking,
 			  } )
@@ -1547,6 +1571,9 @@ export const BookingApp = ( {
 								doctorName: getLocalizedName(
 									selectedDoctor?.names,
 									locale
+								),
+								timezoneLabel: resolveTimezoneDisplay(
+									slotGrid.siteTimezone
 								),
 								busy,
 								onSelectDate: handleSelectDate,
@@ -1710,7 +1737,18 @@ export const BookingApp = ( {
 									id: `${ formInstanceId.current }-hint-mobile`,
 									className: 'mc-public-field-hint',
 								},
-								copy.mobileHint
+								`${ copy.mobileHintPrefix } `,
+								createElement(
+									'bdi',
+									{ dir: 'ltr' },
+									'+989121234567'
+								),
+								` ${ copy.mobileHintOr } `,
+								createElement(
+									'bdi',
+									{ dir: 'ltr' },
+									'09121234567'
+								)
 							),
 							fieldErrors.mobile
 								? createElement(
@@ -1982,6 +2020,8 @@ export const BookingApp = ( {
 								]
 									.filter( Boolean )
 									.join( ' ' ),
+								onChange: ( e ) =>
+									setCaptchaAnswer( e.target.value ),
 							} ),
 							fieldErrors.captcha
 								? createElement(
@@ -2011,7 +2051,7 @@ export const BookingApp = ( {
 						renderSummaryCard( copy.summaryAppointment, [
 							{ key: 'date', label: copy.summaryDate, value: formatCalendarDateWithWeekday( activeHold?.localDate, locale ) },
 							{ key: 'time', label: copy.summaryTime, value: formatTime24h( activeHold?.localStartTime, locale ) },
-							{ key: 'timezone', label: copy.summaryTimezone, value: activeHold?.siteTimezone || siteTimezone },
+							{ key: 'timezone', label: copy.summaryTimezone, value: resolveTimezoneDisplay( activeHold?.siteTimezone || siteTimezone ) },
 						], copy.editAppointment, handleChangeSlot ),
 						renderSummaryCard( copy.summaryPatient, patientSummaryItems, copy.editPatient, handleEditPatient )
 					)
@@ -2079,6 +2119,7 @@ if ( typeof document !== 'undefined' ) {
 				createElement( BookingApp, {
 					restRoot: config.restRoot,
 					initialLocale: config.initialLocale,
+					siteTimezoneLabel: config.siteTimezoneLabel,
 				} ),
 				node
 			);

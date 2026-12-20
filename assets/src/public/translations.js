@@ -41,7 +41,7 @@ const DICTIONARY = {
 		noDoctors: 'برای این خدمت پزشک فعالی در دسترس نیست.',
 		changeService: 'تغییر خدمت',
 		chooseSlotTitle: '۳. تاریخ و ساعت نوبت را انتخاب کنید',
-		siteTimezonePrefix: 'ساعت‌ها بر اساس منطقه زمانی درمانگاه',
+		siteTimezonePrefix: 'ساعت‌ها بر اساس منطقه زمانی کلینیک',
 		changeDoctor: 'تغییر پزشک',
 		selectDatePrompt: 'یک تاریخ را از تقویم انتخاب کنید.',
 		availabilityForDoctor: 'زمان‌های در دسترس برای',
@@ -65,6 +65,8 @@ const DICTIONARY = {
 		lastName: 'نام خانوادگی',
 		mobile: 'شماره موبایل',
 		mobileHint: 'مثال: +989121234567 یا 09121234567',
+		mobileHintPrefix: 'مثال:',
+		mobileHintOr: 'یا',
 		age: 'سن (عدد صحیح)',
 		gender: 'جنسیت',
 		genderSelect: 'انتخاب کنید...',
@@ -128,6 +130,7 @@ const DICTIONARY = {
 		errExtraRequired: 'تکمیل این فیلد الزامی است.',
 		errTermsRequired: 'پذیرش قوانین رزرو نوبت الزامی است.',
 		errCaptchaRequired: 'پاسخ کد امنیتی را وارد کنید.',
+		errCaptchaInvalidFormat: 'پاسخ کد امنیتی باید فقط شامل عدد باشد.',
 	},
 	ar: {
 		clinicName: 'عيادة ماهان',
@@ -187,6 +190,8 @@ const DICTIONARY = {
 		lastName: 'اسم العائلة',
 		mobile: 'رقم الجوال',
 		mobileHint: 'مثال: +989121234567 أو 09121234567',
+		mobileHintPrefix: 'مثال:',
+		mobileHintOr: 'أو',
 		age: 'العمر (رقم صحيح)',
 		gender: 'الجنس',
 		genderSelect: 'اختر...',
@@ -249,6 +254,7 @@ const DICTIONARY = {
 		errExtraRequired: 'هذا الحقل مطلوب.',
 		errTermsRequired: 'يجب الموافقة على شروط الحجز.',
 		errCaptchaRequired: 'يرجى إدخال إجابة التحقق.',
+		errCaptchaInvalidFormat: 'يجب أن تكون إجابة رمز التحقق رقمًا فقط.',
 	},
 	en: {
 		clinicName: 'Mahan Clinic',
@@ -309,6 +315,8 @@ const DICTIONARY = {
 		lastName: 'Last name',
 		mobile: 'Mobile phone',
 		mobileHint: 'Example: +989121234567 or 09121234567',
+		mobileHintPrefix: 'Example:',
+		mobileHintOr: 'or',
 		age: 'Age (whole years)',
 		gender: 'Gender',
 		genderSelect: 'Select...',
@@ -373,6 +381,7 @@ const DICTIONARY = {
 		errExtraRequired: 'This field is required.',
 		errTermsRequired: 'You must accept the booking terms.',
 		errCaptchaRequired: 'Please enter the CAPTCHA answer.',
+		errCaptchaInvalidFormat: 'CAPTCHA answer must be a whole number.',
 	},
 };
 
@@ -381,6 +390,26 @@ export const getTranslations = ( locale ) =>
 
 export const formatNumericDisplay = ( value, locale ) =>
 	locale === 'fa' ? toPersianDigits( value ) : String( value );
+
+export const formatTimezoneLabel = (
+	timezone,
+	siteTimezone = '',
+	siteTimezoneLabel = ''
+) => {
+	if ( typeof timezone !== 'string' || timezone.trim() === '' ) {
+		return '';
+	}
+	const normalized = timezone.trim();
+	if (
+		typeof siteTimezoneLabel === 'string' &&
+		siteTimezoneLabel.trim() !== '' &&
+		( siteTimezone === '' || normalized === siteTimezone.trim() )
+	) {
+		return siteTimezoneLabel.trim();
+	}
+	const parts = normalized.split( '/' );
+	return parts[ parts.length - 1 ].replace( /_/g, ' ' );
+};
 
 export const formatCountdownMmSs = ( remainingMs, locale ) => {
 	const totalSeconds = Math.max( 0, Math.ceil( remainingMs / 1000 ) );
