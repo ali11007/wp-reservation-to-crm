@@ -147,20 +147,31 @@ final class BookingShortcode {
 			$encoded_config = '{}';
 		}
 
+		$header_copy    = $this->localized_header_copy( $locale );
 		$loading_label  = $this->localized_loading_message( $locale );
 		$noscript_label = $this->localized_noscript_message( $locale );
 
-		$skeleton_card = '<div class="mc-public-skeleton-card"><span class="mc-public-skeleton-title"></span><span class="mc-public-skeleton-detail"></span></div>';
+		$clinic_mark_svg = '<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="21" height="21" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg"><g><path d="M10.5 3.5V17.5M3.5 10.5H17.5" stroke-width="1.575" stroke-linecap="round" stroke-linejoin="round" stroke="#C9A96E"></path></g></svg>';
+		$header_html     = sprintf(
+			'<header class="mc-public-clinic-header"><span class="mc-public-online-badge"><span class="mc-public-online-dot" aria-hidden="true"></span>%s</span><div class="mc-public-clinic-identity"><strong>%s</strong><span>%s</span></div><span class="mc-public-clinic-mark" aria-hidden="true">%s</span></header>',
+			Escaping::html( $header_copy['online'] ),
+			Escaping::html( $header_copy['name'] ),
+			Escaping::html( $header_copy['subtitle'] ),
+			$clinic_mark_svg
+		);
+
+		$skeleton_card = '<div class="mc-public-skeleton-card"><div class="mc-public-skeleton-card-lines"><span class="mc-public-skeleton-title"></span><span class="mc-public-skeleton-detail"></span></div></div>';
 		$skeleton_html = sprintf(
 			'<div class="mc-public-loading-skeleton" aria-hidden="true">%s</div>',
 			str_repeat( $skeleton_card, 4 )
 		);
 
 		return sprintf(
-			'<div class="mc-public-booking-root" lang="%s" dir="%s" data-mc-booking-config="%s" aria-live="polite"><div class="mc-booking-loading" role="status" aria-busy="true"><p class="mc-public-loading-message">%s</p>%s</div><noscript><p class="mc-booking-error">%s</p></noscript></div>',
+			'<div class="mc-public-booking-root" lang="%s" dir="%s" data-step-state="loading" data-mc-booking-config="%s" aria-live="polite">%s<main class="mc-public-body"><div class="mc-booking-loading" role="status" aria-busy="true" data-skeleton-variant="service_selection"><p class="mc-public-loading-message">%s</p>%s</div></main><noscript><p class="mc-booking-error">%s</p></noscript></div>',
 			Escaping::attr( $locale ),
 			Escaping::attr( $direction ),
 			Escaping::attr( $encoded_config ),
+			$header_html,
 			Escaping::html( $loading_label ),
 			$skeleton_html,
 			Escaping::html( $noscript_label )
@@ -218,16 +229,44 @@ final class BookingShortcode {
 	}
 
 	/**
-	 * Returns localized initial loading label.
+	 * Returns localized clinic header copy matching assets/src/public/translations.js.
+	 *
+	 * @param string $locale Active locale.
+	 * @return array{online: string, name: string, subtitle: string}
+	 */
+	private function localized_header_copy( string $locale ): array {
+		$copy = [
+			Localization::LOCALE_FA => [
+				'online'   => 'رزرو آنلاین',
+				'name'     => 'کلینیک ماهان',
+				'subtitle' => 'سامانه نوبت‌دهی',
+			],
+			Localization::LOCALE_AR => [
+				'online'   => 'الحجز الإلكتروني',
+				'name'     => 'عيادة ماهان',
+				'subtitle' => 'نظام حجز المواعيد',
+			],
+			Localization::LOCALE_EN => [
+				'online'   => 'Online booking',
+				'name'     => 'Mahan Clinic',
+				'subtitle' => 'Appointment Booking',
+			],
+		];
+
+		return $copy[ $locale ] ?? $copy[ Localization::LOCALE_EN ];
+	}
+
+	/**
+	 * Returns localized initial loading label matching assets/src/public/translations.js.
 	 *
 	 * @param string $locale Active locale.
 	 * @return string
 	 */
 	private function localized_loading_message( string $locale ): string {
 		$messages = [
-			Localization::LOCALE_FA => 'در حال بارگذاری فرم رزرو نوبت...',
-			Localization::LOCALE_AR => 'جارٍ تحميل نموذج حجز الموعد...',
-			Localization::LOCALE_EN => 'Loading appointment booking form...',
+			Localization::LOCALE_FA => 'در حال بارگذاری اطلاعات رزرو نوبت...',
+			Localization::LOCALE_AR => 'جارٍ تحميل بيانات حجز المواعيد...',
+			Localization::LOCALE_EN => 'Loading appointment booking...',
 		];
 
 		return $messages[ $locale ] ?? $messages[ Localization::LOCALE_EN ];

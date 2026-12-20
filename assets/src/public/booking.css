@@ -13,11 +13,24 @@
 	display: flex;
 	flex-direction: column;
 	height: 612px;
+	margin: 0;
 	max-height: calc(100vh - 32px);
 	min-height: min(440px, calc(100vh - 32px));
 	overflow: hidden;
 	padding: 0;
+	width: 100%;
 	font-family: Vazirmatn, Tahoma, sans-serif;
+}
+
+.mc-public-booking-root[data-mc-mounted='1'] {
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	height: auto;
+	max-height: none;
+	min-height: 0;
+	overflow: visible;
+	padding: 0;
 }
 
 .mc-public-booking-unavailable {
@@ -29,10 +42,6 @@
 	padding: 20px 0;
 	text-align: center;
 	width: 100%;
-}
-
-.mc-public-booking-root > .mc-booking-loading {
-	padding: 20px 24px;
 }
 
 .mc-public-booking-root .mc-public-step-skeleton {
@@ -397,7 +406,8 @@
 	width: 36px;
 }
 
-.mc-public-booking-root .mc-public-clinic-mark img {
+.mc-public-booking-root .mc-public-clinic-mark img,
+.mc-public-booking-root .mc-public-clinic-mark svg {
 	display: block;
 	height: 21px;
 	width: 21px;
@@ -1206,7 +1216,7 @@
 @media (max-width: 599px) {
 	.mc-public-booking-root {
 		height: min(736px, 100vh);
-		margin: 0 auto;
+		margin: 0;
 		max-height: 100vh;
 		min-height: min(440px, 100vh);
 		width: 100%;
@@ -1235,10 +1245,6 @@
 	}
 
 	.mc-public-booking-root .mc-public-body {
-		padding: 15px 16px;
-	}
-
-	.mc-public-booking-root > .mc-booking-loading {
 		padding: 15px 16px;
 	}
 
