@@ -27,7 +27,7 @@ final class DoctorRepository {
 	 *
 	 * @var string
 	 */
-	public const SELECT_COLUMNS = '`doctor_id`, `name_fa`, `name_ar`, `name_en`, `is_active`, `created_at`, `updated_at`';
+	public const SELECT_COLUMNS = '`doctor_id`, `name_fa`, `name_ar`, `name_en`, `is_active`, `thumbnail_id`, `created_at`, `updated_at`';
 
 	/**
 	 * Queryable database connection.
@@ -158,6 +158,7 @@ final class DoctorRepository {
 	 * @param LocalizedNameSet $names              Explicit three-locale names.
 	 * @param bool             $is_active          Initial active flag.
 	 * @param int|null         $updated_by_user_id Optional acting WordPress admin user ID.
+	 * @param int|null         $thumbnail_id       Optional WordPress image attachment ID.
 	 * @return DoctorRecord
 	 * @throws CatalogValidationException When insert fails.
 	 */
@@ -165,20 +166,22 @@ final class DoctorRepository {
 		string $doctor_id_binary,
 		LocalizedNameSet $names,
 		bool $is_active = true,
-		?int $updated_by_user_id = null
+		?int $updated_by_user_id = null,
+		?int $thumbnail_id = null
 	): DoctorRecord {
 		$this->assert_doctor_binary( $doctor_id_binary );
 		$this->utc_guard->verify_utc_session( $this->connection );
 
 		$doctors_table = $this->config->table_name( 'mc_doctors' );
 		$inserted      = $this->connection->execute(
-			"INSERT INTO `{$doctors_table}` (`doctor_id`, `name_fa`, `name_ar`, `name_en`, `is_active`, `created_at`, `updated_at`) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
+			"INSERT INTO `{$doctors_table}` (`doctor_id`, `name_fa`, `name_ar`, `name_en`, `is_active`, `thumbnail_id`, `created_at`, `updated_at`) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
 			[
 				$doctor_id_binary,
 				$names->fa(),
 				$names->ar(),
 				$names->en(),
 				$is_active ? 1 : 0,
+				$thumbnail_id,
 			]
 		);
 
@@ -210,26 +213,33 @@ final class DoctorRepository {
 	}
 
 	/**
-	 * Updates a doctor's localized names and active flag.
+	 * Updates a doctor's localized names, active flag, and thumbnail attachment ID.
 	 *
 	 * @param string           $doctor_id_binary 16-byte binary UUID.
 	 * @param LocalizedNameSet $names            Explicit three-locale names.
 	 * @param bool             $is_active        Active flag.
+	 * @param int|null         $thumbnail_id     Optional WordPress image attachment ID.
 	 * @return DoctorRecord
 	 * @throws CatalogValidationException When doctor does not exist.
 	 */
-	public function update_doctor( string $doctor_id_binary, LocalizedNameSet $names, bool $is_active ): DoctorRecord {
+	public function update_doctor(
+		string $doctor_id_binary,
+		LocalizedNameSet $names,
+		bool $is_active,
+		?int $thumbnail_id = null
+	): DoctorRecord {
 		$this->assert_doctor_binary( $doctor_id_binary );
 		$this->utc_guard->verify_utc_session( $this->connection );
 
 		$table = $this->config->table_name( 'mc_doctors' );
 		$this->connection->execute(
-			"UPDATE `{$table}` SET `name_fa` = ?, `name_ar` = ?, `name_en` = ?, `is_active` = ?, `updated_at` = UTC_TIMESTAMP(6) WHERE `doctor_id` = ?",
+			"UPDATE `{$table}` SET `name_fa` = ?, `name_ar` = ?, `name_en` = ?, `is_active` = ?, `thumbnail_id` = ?, `updated_at` = UTC_TIMESTAMP(6) WHERE `doctor_id` = ?",
 			[
 				$names->fa(),
 				$names->ar(),
 				$names->en(),
 				$is_active ? 1 : 0,
+				$thumbnail_id,
 				$doctor_id_binary,
 			]
 		);

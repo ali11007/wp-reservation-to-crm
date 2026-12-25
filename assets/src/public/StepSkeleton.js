@@ -17,11 +17,12 @@ const renderCardSkeletons = ( { count, compact } ) =>
 						? 'mc-public-skeleton-card is-compact'
 						: 'mc-public-skeleton-card',
 				},
-				compact
-					? createElement( 'span', {
-							className: 'mc-public-skeleton-indicator',
-					  } )
-					: null,
+				createElement( 'span', {
+					className: 'mc-public-skeleton-indicator',
+				} ),
+				createElement( 'span', {
+					className: 'mc-public-skeleton-thumb',
+				} ),
 				createElement(
 					'div',
 					{ className: 'mc-public-skeleton-card-lines' },

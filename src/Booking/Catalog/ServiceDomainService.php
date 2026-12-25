@@ -56,26 +56,36 @@ final class ServiceDomainService {
 	private ServiceImpactHookInterface $impact_hook;
 
 	/**
+	 * Optional thumbnail attachment validator callable(int): bool.
+	 *
+	 * @var callable|null
+	 */
+	private $thumbnail_validator;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param ServiceRepository                      $services         Service repository.
-	 * @param TransactionRunner                      $transactions     Transaction runner.
-	 * @param CapabilityGuard                        $capability_guard Capability guard.
-	 * @param ExtraFieldMappingCheckerInterface|null $mapping_checker  Optional mapping gate (defaults to NullExtraFieldMappingChecker).
-	 * @param ServiceImpactHookInterface|null        $impact_hook      Optional deactivation/deletion impact hook.
+	 * @param ServiceRepository                      $services            Service repository.
+	 * @param TransactionRunner                      $transactions        Transaction runner.
+	 * @param CapabilityGuard                        $capability_guard    Capability guard.
+	 * @param ExtraFieldMappingCheckerInterface|null $mapping_checker     Optional mapping gate (defaults to NullExtraFieldMappingChecker).
+	 * @param ServiceImpactHookInterface|null        $impact_hook         Optional deactivation/deletion impact hook.
+	 * @param callable|null                          $thumbnail_validator Optional image attachment validator callable(int): bool.
 	 */
 	public function __construct(
 		ServiceRepository $services,
 		TransactionRunner $transactions,
 		CapabilityGuard $capability_guard,
 		?ExtraFieldMappingCheckerInterface $mapping_checker = null,
-		?ServiceImpactHookInterface $impact_hook = null
+		?ServiceImpactHookInterface $impact_hook = null,
+		?callable $thumbnail_validator = null
 	) {
-		$this->services         = $services;
-		$this->transactions     = $transactions;
-		$this->capability_guard = $capability_guard;
-		$this->mapping_checker  = $mapping_checker ?? new NullExtraFieldMappingChecker();
-		$this->impact_hook      = $impact_hook ?? new NullServiceImpactHook();
+		$this->services            = $services;
+		$this->transactions        = $transactions;
+		$this->capability_guard    = $capability_guard;
+		$this->mapping_checker     = $mapping_checker ?? new NullExtraFieldMappingChecker();
+		$this->impact_hook         = $impact_hook ?? new NullServiceImpactHook();
+		$this->thumbnail_validator = $thumbnail_validator;
 	}
 
 	/**
@@ -86,9 +96,10 @@ final class ServiceDomainService {
 	 * @param string                           $gender_rule     One of 'any', 'male', 'female'.
 	 * @param int|null                         $min_age         Inclusive min age or null.
 	 * @param int|null                         $max_age         Inclusive max age or null.
-	 * @param array<int, array<string, mixed>> $raw_extras Canonical extra field definition arrays.
+	 * @param array<int, array<string, mixed>> $raw_extras      Canonical extra field definition arrays.
+	 * @param int|null                         $thumbnail_id    Optional WordPress image attachment ID.
 	 * @return ServiceRecord
-	 * @throws CatalogValidationException When unauthorized, invalid schema/age/gender, or unmapped extra is marked public.
+	 * @throws CatalogValidationException When unauthorized, invalid schema/age/gender/thumbnail, or unmapped extra is marked public.
 	 */
 	public function create(
 		array $localized_names,
@@ -96,18 +107,20 @@ final class ServiceDomainService {
 		string $gender_rule = ServiceRecord::GENDER_ANY,
 		?int $min_age = null,
 		?int $max_age = null,
-		array $raw_extras = []
+		array $raw_extras = [],
+		?int $thumbnail_id = null
 	): ServiceRecord {
 		$this->assert_admin_authorized();
 
 		$names  = LocalizedNameSet::from_array( $localized_names );
 		$extras = $this->validate_extras_and_mapping_gate( $raw_extras );
 		ServiceRecord::validate_age_bounds( $min_age, $max_age );
+		CatalogThumbnailSupport::assert_valid_thumbnail_id( $thumbnail_id, $this->thumbnail_validator );
 
 		$service_id = Uuid::generate_v4_binary();
 
 		return $this->transactions->run(
-			function ( DatabaseConnectionInterface $conn ) use ( $service_id, $names, $is_active, $gender_rule, $min_age, $max_age, $extras ): ServiceRecord {
+			function ( DatabaseConnectionInterface $conn ) use ( $service_id, $names, $is_active, $gender_rule, $min_age, $max_age, $extras, $thumbnail_id ): ServiceRecord {
 				unset( $conn );
 
 				return $this->services->insert(
@@ -117,7 +130,8 @@ final class ServiceDomainService {
 					$gender_rule,
 					$min_age,
 					$max_age,
-					$extras
+					$extras,
+					$thumbnail_id
 				);
 			}
 		);
@@ -126,15 +140,17 @@ final class ServiceDomainService {
 	/**
 	 * Updates an existing service configuration inside a transaction.
 	 *
-	 * @param string                           $service_uuid    Canonical service UUID string.
-	 * @param array<string, mixed>             $localized_names Explicit 'fa', 'ar', 'en' names.
-	 * @param bool                             $is_active       Active status.
-	 * @param string                           $gender_rule     One of 'any', 'male', 'female'.
-	 * @param int|null                         $min_age         Inclusive min age or null.
-	 * @param int|null                         $max_age         Inclusive max age or null.
-	 * @param array<int, array<string, mixed>> $raw_extras      Canonical extra field definition arrays.
+	 * @param string                           $service_uuid     Canonical service UUID string.
+	 * @param array<string, mixed>             $localized_names  Explicit 'fa', 'ar', 'en' names.
+	 * @param bool                             $is_active        Active status.
+	 * @param string                           $gender_rule      One of 'any', 'male', 'female'.
+	 * @param int|null                         $min_age          Inclusive min age or null.
+	 * @param int|null                         $max_age          Inclusive max age or null.
+	 * @param array<int, array<string, mixed>> $raw_extras       Canonical extra field definition arrays.
+	 * @param int|null                         $thumbnail_id     Optional WordPress image attachment ID (null clears when $update_thumbnail is true).
+	 * @param bool                             $update_thumbnail When false, preserves existing thumbnail_id.
 	 * @return ServiceRecord
-	 * @throws CatalogValidationException When unauthorized, missing, invalid schema, or unmapped extra is marked public.
+	 * @throws CatalogValidationException When unauthorized, missing, invalid schema/thumbnail, or unmapped extra is marked public.
 	 */
 	public function update(
 		string $service_uuid,
@@ -143,7 +159,9 @@ final class ServiceDomainService {
 		string $gender_rule,
 		?int $min_age,
 		?int $max_age,
-		array $raw_extras = []
+		array $raw_extras = [],
+		?int $thumbnail_id = null,
+		bool $update_thumbnail = false
 	): ServiceRecord {
 		$this->assert_admin_authorized();
 
@@ -151,9 +169,12 @@ final class ServiceDomainService {
 		$names          = LocalizedNameSet::from_array( $localized_names );
 		$extras         = $this->validate_extras_and_mapping_gate( $raw_extras );
 		ServiceRecord::validate_age_bounds( $min_age, $max_age );
+		if ( $update_thumbnail ) {
+			CatalogThumbnailSupport::assert_valid_thumbnail_id( $thumbnail_id, $this->thumbnail_validator );
+		}
 
 		return $this->transactions->run(
-			function ( DatabaseConnectionInterface $conn ) use ( $service_binary, $names, $is_active, $gender_rule, $min_age, $max_age, $extras ): ServiceRecord {
+			function ( DatabaseConnectionInterface $conn ) use ( $service_binary, $names, $is_active, $gender_rule, $min_age, $max_age, $extras, $thumbnail_id, $update_thumbnail ): ServiceRecord {
 				unset( $conn );
 
 				$existing = $this->services->lock_by_id( $service_binary );
@@ -165,6 +186,8 @@ final class ServiceDomainService {
 					$this->impact_hook->on_service_deactivating( $existing );
 				}
 
+				$resolved_thumbnail = $update_thumbnail ? $thumbnail_id : $existing->thumbnail_id();
+
 				return $this->services->update(
 					$service_binary,
 					$names,
@@ -172,7 +195,8 @@ final class ServiceDomainService {
 					$gender_rule,
 					$min_age,
 					$max_age,
-					$extras
+					$extras,
+					$resolved_thumbnail
 				);
 			}
 		);
@@ -210,7 +234,8 @@ final class ServiceDomainService {
 					$existing->gender_rule(),
 					$existing->min_age(),
 					$existing->max_age(),
-					$existing->extras()
+					$existing->extras(),
+					$existing->thumbnail_id()
 				);
 			}
 		);

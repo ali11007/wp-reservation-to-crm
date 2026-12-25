@@ -604,17 +604,18 @@ final class DidarFieldMapReadinessTest extends TestCase {
 				if ( false !== strpos( $sql, 'INSERT INTO `wp_mc_services`' ) ) {
 					$now                          = $this->next_timestamp();
 					$this->services[ $params[0] ] = [
-						'service_id'  => $params[0],
-						'name_fa'     => $params[1],
-						'name_ar'     => $params[2],
-						'name_en'     => $params[3],
-						'is_active'   => (int) $params[4],
-						'gender_rule' => $params[5],
-						'min_age'     => $params[6],
-						'max_age'     => $params[7],
-						'fields_json' => $params[8],
-						'created_at'  => $now,
-						'updated_at'  => $now,
+						'service_id'   => $params[0],
+						'name_fa'      => $params[1],
+						'name_ar'      => $params[2],
+						'name_en'      => $params[3],
+						'is_active'    => (int) $params[4],
+						'thumbnail_id' => $params[5],
+						'gender_rule'  => $params[6],
+						'min_age'      => $params[7],
+						'max_age'      => $params[8],
+						'fields_json'  => $params[9],
+						'created_at'   => $now,
+						'updated_at'   => $now,
 					];
 
 					return 1;

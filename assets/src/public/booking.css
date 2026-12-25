@@ -79,11 +79,15 @@
 }
 
 .mc-public-booking-root .mc-public-skeleton-card {
+	align-items: center;
 	background: var(--mc-surface);
 	border: 1px solid var(--mc-border);
 	border-radius: var(--mc-card-radius);
-	min-height: 58px;
-	padding: 17px 12px;
+	display: grid;
+	gap: 12px;
+	grid-template-columns: 20px 44px minmax(0, 1fr);
+	min-height: 72px;
+	padding: 14px 16px;
 	text-align: start;
 }
 
@@ -91,9 +95,16 @@
 	align-items: center;
 	display: grid;
 	gap: 12px;
-	grid-template-columns: 20px minmax(0, 1fr);
+	grid-template-columns: 20px 44px minmax(0, 1fr);
 	min-height: 72px;
 	padding: 14px 16px;
+}
+
+.mc-public-booking-root .mc-public-skeleton-thumb {
+	border-radius: 50% !important;
+	height: 44px !important;
+	margin-inline-end: 0 !important;
+	width: 44px;
 }
 
 .mc-public-booking-root .mc-public-skeleton-card-lines {
@@ -708,7 +719,7 @@
 	cursor: pointer;
 	display: grid;
 	gap: 4px 12px;
-	grid-template-columns: 20px minmax(0, 1fr);
+	grid-template-columns: 20px 44px minmax(0, 1fr);
 	min-height: 72px;
 	padding: 14px 16px;
 	text-align: start;
@@ -763,21 +774,42 @@
 	background: var(--mc-teal);
 }
 
+.mc-public-booking-root .mc-public-card-thumb {
+	align-self: center;
+	border-radius: 50%;
+	display: block;
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	height: 44px;
+	object-fit: cover;
+	width: 44px;
+}
+
+.mc-public-booking-root .mc-public-card-thumb-placeholder {
+	background: #e5e4de;
+	border: 1px solid #d5d3cb;
+}
+
 .mc-public-booking-root .mc-public-card-title {
 	align-self: end;
 	font-size: 15px;
 	font-weight: 700;
-	grid-column: 2;
+	grid-column: 3;
 	line-height: 1.5;
 	min-width: 0;
 	overflow-wrap: anywhere;
+}
+
+.mc-public-booking-root .mc-public-card-btn:not(.has-meta) .mc-public-card-title {
+	align-self: center;
+	grid-row: 1 / span 2;
 }
 
 .mc-public-booking-root .mc-public-card-meta {
 	align-self: start;
 	color: #666b69;
 	font-size: 12px;
-	grid-column: 2;
+	grid-column: 3;
 	line-height: 1.5;
 	min-width: 0;
 	overflow-wrap: anywhere;
@@ -1295,6 +1327,22 @@
 
 	.mc-public-booking-root .mc-public-hold-banner > .mc-public-btn {
 		align-self: flex-start;
+	}
+
+	.mc-public-booking-root .mc-public-card-btn,
+	.mc-public-booking-root .mc-public-skeleton-card,
+	.mc-public-booking-root .mc-public-skeleton-card.is-compact {
+		grid-template-columns: 20px 40px minmax(0, 1fr);
+	}
+
+	.mc-public-booking-root .mc-public-card-thumb {
+		height: 40px;
+		width: 40px;
+	}
+
+	.mc-public-booking-root .mc-public-skeleton-thumb {
+		height: 40px !important;
+		width: 40px;
 	}
 
 	.mc-public-booking-root .mc-public-availability-layout {

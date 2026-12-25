@@ -94,6 +94,13 @@ final class ServiceRecord {
 	private bool $is_active;
 
 	/**
+	 * Optional WordPress media attachment ID for service thumbnail.
+	 *
+	 * @var int|null
+	 */
+	private ?int $thumbnail_id;
+
+	/**
 	 * Gender eligibility rule ('any', 'male', 'female').
 	 *
 	 * @var string
@@ -147,7 +154,8 @@ final class ServiceRecord {
 	 * @param ServiceExtraField[] $extras            Canonical extra field definitions.
 	 * @param DateTimeImmutable   $created_at        UTC creation timestamp.
 	 * @param DateTimeImmutable   $updated_at        UTC update timestamp.
-	 * @throws CatalogValidationException When UUID, gender rule, age bounds, or duplicate extra keys are invalid.
+	 * @param int|null            $thumbnail_id      Optional WordPress image attachment ID.
+	 * @throws CatalogValidationException When UUID, gender rule, age bounds, thumbnail ID, or duplicate extra keys are invalid.
 	 */
 	public function __construct(
 		string $service_id_binary,
@@ -158,10 +166,15 @@ final class ServiceRecord {
 		?int $max_age,
 		array $extras,
 		DateTimeImmutable $created_at,
-		DateTimeImmutable $updated_at
+		DateTimeImmutable $updated_at,
+		?int $thumbnail_id = null
 	) {
 		if ( ! Uuid::is_valid_binary( $service_id_binary ) ) {
 			throw new CatalogValidationException( 'Service ID must be a 16-byte binary UUID.' );
+		}
+
+		if ( null !== $thumbnail_id && $thumbnail_id < 1 ) {
+			throw new CatalogValidationException( 'Service thumbnail attachment ID must be a positive integer.' );
 		}
 
 		if ( ! in_array( $gender_rule, self::ALLOWED_GENDER_RULES, true ) ) {
@@ -189,6 +202,7 @@ final class ServiceRecord {
 		$this->service_id        = Uuid::from_binary( $service_id_binary );
 		$this->names             = $names;
 		$this->is_active         = $is_active;
+		$this->thumbnail_id      = $thumbnail_id;
 		$this->gender_rule       = $gender_rule;
 		$this->min_age           = $min_age;
 		$this->max_age           = $max_age;
@@ -229,6 +243,8 @@ final class ServiceRecord {
 			$extras[] = ServiceExtraField::from_array( $raw_extra );
 		}
 
+		$thumbnail_id = array_key_exists( 'thumbnail_id', $row ) && null !== $row['thumbnail_id'] ? (int) $row['thumbnail_id'] : null;
+
 		return new self(
 			(string) $row['service_id'],
 			new LocalizedNameSet(
@@ -242,7 +258,8 @@ final class ServiceRecord {
 			$max_age,
 			$extras,
 			InstantCodec::parse_db_utc( (string) $row['created_at'] ),
-			InstantCodec::parse_db_utc( (string) $row['updated_at'] )
+			InstantCodec::parse_db_utc( (string) $row['updated_at'] ),
+			$thumbnail_id
 		);
 	}
 
@@ -302,6 +319,15 @@ final class ServiceRecord {
 	 */
 	public function is_active(): bool {
 		return $this->is_active;
+	}
+
+	/**
+	 * Returns optional WordPress image attachment ID for the service thumbnail.
+	 *
+	 * @return int|null
+	 */
+	public function thumbnail_id(): ?int {
+		return $this->thumbnail_id;
 	}
 
 	/**

@@ -47,7 +47,23 @@ describe( 'IMP-033 catalog validation helpers', () => {
 		expect( valid.payload ).toEqual( {
 			names: { fa: 'دکتر الف', ar: 'د. أ', en: 'Dr. A' },
 			is_active: true,
+			thumbnail_id: null,
 		} );
+
+		const withThumb = validateDoctorForm( {
+			names: { fa: 'دکتر الف', ar: 'د. أ', en: 'Dr. A' },
+			is_active: true,
+			thumbnail_id: 42,
+		} );
+		expect( withThumb.valid ).toBe( true );
+		expect( withThumb.payload.thumbnail_id ).toBe( 42 );
+
+		const badThumb = validateDoctorForm( {
+			names: { fa: 'دکتر الف', ar: 'د. أ', en: 'Dr. A' },
+			is_active: true,
+			thumbnail_id: 0,
+		} );
+		expect( badThumb.valid ).toBe( false );
 	} );
 
 	test( 'rejects invalid age bounds, invalid extra keys, unmapped public extras, and empty/duplicate assignments', () => {

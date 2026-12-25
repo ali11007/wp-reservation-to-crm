@@ -393,13 +393,14 @@ final class DoctorServiceTest extends TestCase {
 				if ( false !== strpos( $sql, 'INSERT INTO `wp_mc_doctors`' ) ) {
 					$id                   = (string) $params[0];
 					$this->doctors[ $id ] = [
-						'doctor_id'  => $id,
-						'name_fa'    => (string) $params[1],
-						'name_ar'    => (string) $params[2],
-						'name_en'    => (string) $params[3],
-						'is_active'  => (int) $params[4],
-						'created_at' => $now,
-						'updated_at' => $now,
+						'doctor_id'    => $id,
+						'name_fa'      => (string) $params[1],
+						'name_ar'      => (string) $params[2],
+						'name_en'      => (string) $params[3],
+						'is_active'    => (int) $params[4],
+						'thumbnail_id' => $params[5],
+						'created_at'   => $now,
+						'updated_at'   => $now,
 					];
 
 					return 1;
@@ -419,14 +420,15 @@ final class DoctorServiceTest extends TestCase {
 				}
 
 				if ( false !== strpos( $sql, 'UPDATE `wp_mc_doctors`' ) ) {
-					$id = (string) $params[4];
+					$id = (string) $params[5];
 					if ( ! isset( $this->doctors[ $id ] ) ) {
 						return 0;
 					}
-					$this->doctors[ $id ]['name_fa']   = (string) $params[0];
-					$this->doctors[ $id ]['name_ar']   = (string) $params[1];
-					$this->doctors[ $id ]['name_en']   = (string) $params[2];
-					$this->doctors[ $id ]['is_active'] = (int) $params[3];
+					$this->doctors[ $id ]['name_fa']      = (string) $params[0];
+					$this->doctors[ $id ]['name_ar']      = (string) $params[1];
+					$this->doctors[ $id ]['name_en']      = (string) $params[2];
+					$this->doctors[ $id ]['is_active']    = (int) $params[3];
+					$this->doctors[ $id ]['thumbnail_id'] = $params[4];
 
 					return 1;
 				}

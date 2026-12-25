@@ -61,14 +61,30 @@ final class ServiceWriteRequest {
 	private array $extras;
 
 	/**
+	 * Optional WordPress media attachment ID for thumbnail.
+	 *
+	 * @var int|null
+	 */
+	private ?int $thumbnail_id;
+
+	/**
+	 * Whether the request payload explicitly included `thumbnail_id`.
+	 *
+	 * @var bool
+	 */
+	private bool $has_thumbnail_id;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param array{fa:string, ar:string, en:string} $names       Localized names.
-	 * @param bool                                   $is_active   Active flag.
-	 * @param string                                 $gender_rule Gender eligibility rule.
-	 * @param int|null                               $min_age     Minimum inclusive age or null.
-	 * @param int|null                               $max_age     Maximum inclusive age or null.
-	 * @param array<int, array<string, mixed>>       $extras      Text-only extras definitions.
+	 * @param array{fa:string, ar:string, en:string} $names            Localized names.
+	 * @param bool                                   $is_active        Active flag.
+	 * @param string                                 $gender_rule      Gender eligibility rule.
+	 * @param int|null                               $min_age          Minimum inclusive age or null.
+	 * @param int|null                               $max_age          Maximum inclusive age or null.
+	 * @param array<int, array<string, mixed>>       $extras           Text-only extras definitions.
+	 * @param int|null                               $thumbnail_id     Optional WordPress image attachment ID.
+	 * @param bool                                   $has_thumbnail_id Whether `thumbnail_id` was supplied.
 	 */
 	public function __construct(
 		array $names,
@@ -76,14 +92,18 @@ final class ServiceWriteRequest {
 		string $gender_rule,
 		?int $min_age,
 		?int $max_age,
-		array $extras
+		array $extras,
+		?int $thumbnail_id = null,
+		bool $has_thumbnail_id = false
 	) {
-		$this->names       = $names;
-		$this->is_active   = $is_active;
-		$this->gender_rule = $gender_rule;
-		$this->min_age     = $min_age;
-		$this->max_age     = $max_age;
-		$this->extras      = $extras;
+		$this->names            = $names;
+		$this->is_active        = $is_active;
+		$this->gender_rule      = $gender_rule;
+		$this->min_age          = $min_age;
+		$this->max_age          = $max_age;
+		$this->extras           = $extras;
+		$this->thumbnail_id     = $thumbnail_id;
+		$this->has_thumbnail_id = $has_thumbnail_id;
 	}
 
 	/**
@@ -103,6 +123,7 @@ final class ServiceWriteRequest {
 				'min_age',
 				'max_age',
 				'extras',
+				'thumbnail_id',
 			]
 		);
 
@@ -155,7 +176,13 @@ final class ServiceWriteRequest {
 			$extras[] = $item;
 		}
 
-		return new self( $names, $is_active, $gender_rule, $min_age, $max_age, $extras );
+		$has_thumbnail_id = $input->has( 'thumbnail_id' );
+		$thumbnail_id     = $has_thumbnail_id ? $input->optional_nullable_int( 'thumbnail_id' ) : null;
+		if ( null !== $thumbnail_id && $thumbnail_id < 1 ) {
+			throw new AdminInputValidationException( 'Thumbnail attachment ID must be a positive integer.', 'mc_admin_invalid_input', 400, 'thumbnail_id' );
+		}
+
+		return new self( $names, $is_active, $gender_rule, $min_age, $max_age, $extras, $thumbnail_id, $has_thumbnail_id );
 	}
 
 	/**
@@ -210,6 +237,24 @@ final class ServiceWriteRequest {
 	 */
 	public function extras(): array {
 		return $this->extras;
+	}
+
+	/**
+	 * Returns optional WordPress image attachment ID.
+	 *
+	 * @return int|null
+	 */
+	public function thumbnail_id(): ?int {
+		return $this->thumbnail_id;
+	}
+
+	/**
+	 * Returns true when the payload explicitly included `thumbnail_id`.
+	 *
+	 * @return bool
+	 */
+	public function has_thumbnail_id(): bool {
+		return $this->has_thumbnail_id;
 	}
 
 	/**

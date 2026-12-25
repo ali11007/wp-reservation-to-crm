@@ -682,4 +682,132 @@ describe( 'Public Guided Booking UI (IMP-037)', () => {
 			'Booking was not confirmed'
 		);
 	} );
+
+	test( 'renders circular thumbnail before service and doctor names with gray circle placeholder fallback', async () => {
+		const SVC_2 = '11111111-1111-4111-8111-222222222222';
+		const DOC_2 = '22222222-2222-4222-8222-222222222222';
+		window.fetch = jest.fn( ( url ) => {
+			if ( url.endsWith( '/services' ) ) {
+				return jsonResponse( {
+					formToken: 'tok-thumb',
+					siteTimezone: 'Asia/Tehran',
+					terms: { fa: 'قوانین', ar: 'شروط', en: 'Terms' },
+					services: [
+						{
+							serviceId: SVC_1,
+							names: {
+								fa: 'پوست',
+								ar: 'الجلدية',
+								en: 'Dermatology',
+							},
+							thumbnailUrl:
+								'https://clinic.test/wp-content/uploads/derm-150x150.jpg',
+							genderRule: 'any',
+							minAge: null,
+							maxAge: null,
+							extras: [],
+						},
+						{
+							serviceId: SVC_2,
+							names: {
+								fa: 'قلب',
+								ar: 'القلب',
+								en: 'Cardiology',
+							},
+							thumbnailUrl: null,
+							genderRule: 'any',
+							minAge: null,
+							maxAge: null,
+							extras: [],
+						},
+					],
+				} );
+			}
+			if ( url.includes( '/doctors' ) ) {
+				return jsonResponse( {
+					doctors: [
+						{
+							doctorId: DOC_1,
+							names: {
+								fa: 'دکتر الف',
+								ar: 'د. أ',
+								en: 'Dr. Alpha',
+							},
+							thumbnailUrl:
+								'https://clinic.test/wp-content/uploads/doc-150x150.jpg',
+						},
+						{
+							doctorId: DOC_2,
+							names: {
+								fa: 'دکتر ب',
+								ar: 'د. ب',
+								en: 'Dr. Beta',
+							},
+							thumbnailUrl: null,
+						},
+					],
+				} );
+			}
+			return jsonResponse( {} );
+		} );
+
+		await act( async () => {
+			root.render(
+				createElement( BookingApp, {
+					restRoot: 'https://clinic.test/wp-json/mahan-clinic/v1',
+					initialLocale: 'en',
+					storageKey: 'mc_thumb_test',
+				} )
+			);
+		} );
+		await flushPromises();
+
+		const serviceButtons = container.querySelectorAll(
+			'.mc-public-card-btn'
+		);
+		expect( serviceButtons ).toHaveLength( 2 );
+
+		const dermThumb = serviceButtons[ 0 ].querySelector(
+			'img.mc-public-card-thumb'
+		);
+		const dermTitle = serviceButtons[ 0 ].querySelector(
+			'.mc-public-card-title'
+		);
+		expect( dermThumb ).not.toBeNull();
+		expect( dermThumb.getAttribute( 'src' ) ).toBe(
+			'https://clinic.test/wp-content/uploads/derm-150x150.jpg'
+		);
+		// Thumbnail precedes title in DOM/logical order.
+		expect( dermThumb.nextElementSibling ).toBe( dermTitle );
+
+		expect(
+			serviceButtons[ 1 ].querySelector(
+				'span.mc-public-card-thumb-placeholder'
+			)
+		).not.toBeNull();
+
+		// Trigger image error fallback -> swaps to gray circle placeholder.
+		await act( async () => {
+			dermThumb.dispatchEvent( new Event( 'error' ) );
+		} );
+		expect(
+			serviceButtons[ 0 ].querySelector(
+				'span.mc-public-card-thumb-placeholder'
+			)
+		).not.toBeNull();
+
+		// Navigate to doctors step and verify circular thumbnail vs placeholder.
+		await clickElement( serviceButtons[ 1 ] );
+		const doctorButtons = container.querySelectorAll(
+			'.mc-public-card-btn'
+		);
+		expect(
+			doctorButtons[ 0 ].querySelector( 'img.mc-public-card-thumb' )
+		).not.toBeNull();
+		expect(
+			doctorButtons[ 1 ].querySelector(
+				'span.mc-public-card-thumb-placeholder'
+			)
+		).not.toBeNull();
+	} );
 } );

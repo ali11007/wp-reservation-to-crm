@@ -382,35 +382,37 @@ final class ServiceDomainServiceTest extends TestCase {
 				if ( false !== strpos( $sql, 'INSERT INTO `wp_mc_services`' ) ) {
 					$id                    = (string) $params[0];
 					$this->services[ $id ] = [
-						'service_id'  => $id,
-						'name_fa'     => (string) $params[1],
-						'name_ar'     => (string) $params[2],
-						'name_en'     => (string) $params[3],
-						'is_active'   => (int) $params[4],
-						'gender_rule' => (string) $params[5],
-						'min_age'     => $params[6],
-						'max_age'     => $params[7],
-						'fields_json' => (string) $params[8],
-						'created_at'  => $now,
-						'updated_at'  => $now,
+						'service_id'   => $id,
+						'name_fa'      => (string) $params[1],
+						'name_ar'      => (string) $params[2],
+						'name_en'      => (string) $params[3],
+						'is_active'    => (int) $params[4],
+						'thumbnail_id' => $params[5],
+						'gender_rule'  => (string) $params[6],
+						'min_age'      => $params[7],
+						'max_age'      => $params[8],
+						'fields_json'  => (string) $params[9],
+						'created_at'   => $now,
+						'updated_at'   => $now,
 					];
 
 					return 1;
 				}
 
 				if ( false !== strpos( $sql, 'UPDATE `wp_mc_services`' ) ) {
-					$id = (string) $params[8];
+					$id = (string) $params[9];
 					if ( ! isset( $this->services[ $id ] ) ) {
 						return 0;
 					}
-					$this->services[ $id ]['name_fa']     = (string) $params[0];
-					$this->services[ $id ]['name_ar']     = (string) $params[1];
-					$this->services[ $id ]['name_en']     = (string) $params[2];
-					$this->services[ $id ]['is_active']   = (int) $params[3];
-					$this->services[ $id ]['gender_rule'] = (string) $params[4];
-					$this->services[ $id ]['min_age']     = $params[5];
-					$this->services[ $id ]['max_age']     = $params[6];
-					$this->services[ $id ]['fields_json'] = (string) $params[7];
+					$this->services[ $id ]['name_fa']      = (string) $params[0];
+					$this->services[ $id ]['name_ar']      = (string) $params[1];
+					$this->services[ $id ]['name_en']      = (string) $params[2];
+					$this->services[ $id ]['is_active']    = (int) $params[3];
+					$this->services[ $id ]['thumbnail_id'] = $params[4];
+					$this->services[ $id ]['gender_rule']  = (string) $params[5];
+					$this->services[ $id ]['min_age']      = $params[6];
+					$this->services[ $id ]['max_age']      = $params[7];
+					$this->services[ $id ]['fields_json']  = (string) $params[8];
 
 					return 1;
 				}

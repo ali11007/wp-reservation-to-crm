@@ -99,6 +99,40 @@ export const validateLocalizedMap = (
 	};
 };
 
+export const parseOptionalThumbnailId = ( rawValue ) => {
+	if ( rawValue === null || rawValue === undefined || rawValue === '' ) {
+		return { valid: true, value: null };
+	}
+
+	if ( typeof rawValue === 'number' ) {
+		if ( Number.isInteger( rawValue ) && rawValue >= 1 ) {
+			return { valid: true, value: rawValue };
+		}
+		return {
+			valid: false,
+			error: __(
+				'Thumbnail attachment ID must be a positive whole number.',
+				'mahan-clinic-booking'
+			),
+		};
+	}
+
+	if ( typeof rawValue === 'string' && /^\d+$/.test( rawValue.trim() ) ) {
+		const parsed = Number.parseInt( rawValue.trim(), 10 );
+		if ( parsed >= 1 ) {
+			return { valid: true, value: parsed };
+		}
+	}
+
+	return {
+		valid: false,
+		error: __(
+			'Thumbnail attachment ID must be a positive whole number.',
+			'mahan-clinic-booking'
+		),
+	};
+};
+
 export const validateDoctorForm = ( form ) => {
 	const errors = [];
 	const localized = validateLocalizedMap(
@@ -121,12 +155,18 @@ export const validateDoctorForm = ( form ) => {
 		);
 	}
 
+	const thumbnailResult = parseOptionalThumbnailId( form?.thumbnail_id );
+	if ( ! thumbnailResult.valid ) {
+		errors.push( thumbnailResult.error );
+	}
+
 	return {
 		valid: errors.length === 0,
 		errors,
 		payload: {
 			names: localized.normalized,
 			is_active: Boolean( form?.is_active ),
+			thumbnail_id: thumbnailResult.valid ? thumbnailResult.value : null,
 		},
 	};
 };
@@ -250,6 +290,11 @@ export const validateServiceForm = (
 				'mahan-clinic-booking'
 			)
 		);
+	}
+
+	const thumbnailResult = parseOptionalThumbnailId( form?.thumbnail_id );
+	if ( ! thumbnailResult.valid ) {
+		errors.push( thumbnailResult.error );
 	}
 
 	const genderRule =
@@ -507,6 +552,7 @@ export const validateServiceForm = (
 		servicePayload: {
 			names: localized.normalized,
 			is_active: Boolean( form?.is_active ),
+			thumbnail_id: thumbnailResult.valid ? thumbnailResult.value : null,
 			gender_rule: genderRule,
 			min_age: minAgeResult.valid ? minAgeResult.value : null,
 			max_age: maxAgeResult.valid ? maxAgeResult.value : null,

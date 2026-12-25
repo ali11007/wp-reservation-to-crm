@@ -175,6 +175,7 @@ export const BookingApp = ( {
 	const [ errorBanner, setErrorBanner ] = useState( '' );
 	const [ fieldErrors, setFieldErrors ] = useState( {} );
 	const [ unavailableNotice, setUnavailableNotice ] = useState( '' );
+	const [ failedThumbnailUrls, setFailedThumbnailUrls ] = useState( {} );
 
 	const errorSummaryRef = useRef( null );
 	const submittingRef = useRef( false );
@@ -1351,6 +1352,34 @@ export const BookingApp = ( {
 					)
 				  );
 
+	const renderCardThumbnail = ( thumbnailUrl ) => {
+		const validUrl =
+			typeof thumbnailUrl === 'string' &&
+			thumbnailUrl.trim() !== '' &&
+			! failedThumbnailUrls[ thumbnailUrl ];
+
+		if ( validUrl ) {
+			return createElement( 'img', {
+				className: 'mc-public-card-thumb',
+				src: thumbnailUrl,
+				alt: '',
+				loading: 'lazy',
+				decoding: 'async',
+				onError: () =>
+					setFailedThumbnailUrls( ( prev ) =>
+						prev[ thumbnailUrl ]
+							? prev
+							: { ...prev, [ thumbnailUrl ]: true }
+					),
+			} );
+		}
+
+		return createElement( 'span', {
+			className: 'mc-public-card-thumb mc-public-card-thumb-placeholder',
+			'aria-hidden': 'true',
+		} );
+	};
+
 	const serviceCards = services.map( ( svc ) => {
 		const eligibility = [
 			formatGenderRuleText( svc.genderRule, copy ),
@@ -1364,7 +1393,15 @@ export const BookingApp = ( {
 			{
 				key: svc.serviceId,
 				type: 'button',
-				className: `mc-public-card-btn${ selectedService?.serviceId === svc.serviceId ? ' is-selected' : '' }`,
+				className: [
+					'mc-public-card-btn',
+					selectedService?.serviceId === svc.serviceId
+						? 'is-selected'
+						: '',
+					eligibility ? 'has-meta' : '',
+				]
+					.filter( Boolean )
+					.join( ' ' ),
 				disabled: busy,
 				'aria-pressed': selectedService?.serviceId === svc.serviceId,
 				onClick: () => handleSelectService( svc ),
@@ -1374,6 +1411,7 @@ export const BookingApp = ( {
 				{ className: 'mc-public-card-indicator', 'aria-hidden': 'true' },
 				createElement( 'span', {} )
 			),
+			renderCardThumbnail( svc.thumbnailUrl ),
 			createElement(
 				'strong',
 				{ className: 'mc-public-card-title' },
@@ -1386,7 +1424,7 @@ export const BookingApp = ( {
 						eligibility
 				  )
 				: null
-		)
+		);
 	} );
 
 	const doctorCards = doctors.map( ( doc ) =>
@@ -1405,6 +1443,7 @@ export const BookingApp = ( {
 				{ className: 'mc-public-card-indicator', 'aria-hidden': 'true' },
 				createElement( 'span', {} )
 			),
+			renderCardThumbnail( doc.thumbnailUrl ),
 			createElement(
 				'strong',
 				{ className: 'mc-public-card-title' },

@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace MahanClinic\Booking\Admin\Dto;
 
 use MahanClinic\Booking\Booking\Catalog\BookedTombstoneRecord;
+use MahanClinic\Booking\Booking\Catalog\CatalogThumbnailSupport;
 use MahanClinic\Booking\Booking\Catalog\DoctorRecord;
 use MahanClinic\Booking\Booking\Catalog\ExtraFieldMappingCheckerInterface;
 use MahanClinic\Booking\Booking\Catalog\ServiceExtraField;
@@ -31,20 +32,28 @@ final class AdminCatalogSerializer {
 	/**
 	 * Serializes a single DoctorRecord for admin UI responses.
 	 *
-	 * @param DoctorRecord $doctor Doctor record.
+	 * @param DoctorRecord  $doctor                 Doctor record.
+	 * @param callable|null $thumbnail_url_resolver Optional callable(?int): ?string overriding URL resolution.
 	 * @return array{
 	 *     doctor_id:string,
 	 *     names:array{fa:string, ar:string, en:string},
 	 *     is_active:bool,
+	 *     thumbnail_id:int|null,
+	 *     thumbnail_url:string|null,
 	 *     created_at_utc:string,
 	 *     updated_at_utc:string
 	 * }
 	 */
-	public static function doctor( DoctorRecord $doctor ): array {
+	public static function doctor( DoctorRecord $doctor, ?callable $thumbnail_url_resolver = null ): array {
+		$thumbnail_id  = $doctor->thumbnail_id();
+		$thumbnail_url = self::resolve_thumbnail_url( $thumbnail_id, $thumbnail_url_resolver );
+
 		return [
 			'doctor_id'      => $doctor->doctor_id(),
 			'names'          => $doctor->names()->to_array(),
 			'is_active'      => $doctor->is_active(),
+			'thumbnail_id'   => $thumbnail_id,
+			'thumbnail_url'  => $thumbnail_url,
 			'created_at_utc' => InstantCodec::format_api_utc( $doctor->created_at() ),
 			'updated_at_utc' => InstantCodec::format_api_utc( $doctor->updated_at() ),
 		];
@@ -53,13 +62,14 @@ final class AdminCatalogSerializer {
 	/**
 	 * Serializes a list of DoctorRecord instances.
 	 *
-	 * @param DoctorRecord[] $doctors Doctor list.
+	 * @param DoctorRecord[] $doctors                Doctor list.
+	 * @param callable|null  $thumbnail_url_resolver Optional callable(?int): ?string overriding URL resolution.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function doctors( array $doctors ): array {
+	public static function doctors( array $doctors, ?callable $thumbnail_url_resolver = null ): array {
 		$items = [];
 		foreach ( $doctors as $doctor ) {
-			$items[] = self::doctor( $doctor );
+			$items[] = self::doctor( $doctor, $thumbnail_url_resolver );
 		}
 
 		return $items;
@@ -68,11 +78,16 @@ final class AdminCatalogSerializer {
 	/**
 	 * Serializes a ServiceRecord without any Didar mapping keys (`didar_key`).
 	 *
-	 * @param ServiceRecord                          $service         Service record.
-	 * @param ExtraFieldMappingCheckerInterface|null $mapping_checker Optional compatibility checker for published extras.
+	 * @param ServiceRecord                          $service                Service record.
+	 * @param ExtraFieldMappingCheckerInterface|null $mapping_checker        Optional compatibility checker for published extras.
+	 * @param callable|null                          $thumbnail_url_resolver Optional callable(?int): ?string overriding URL resolution.
 	 * @return array<string, mixed>
 	 */
-	public static function service( ServiceRecord $service, ?ExtraFieldMappingCheckerInterface $mapping_checker = null ): array {
+	public static function service(
+		ServiceRecord $service,
+		?ExtraFieldMappingCheckerInterface $mapping_checker = null,
+		?callable $thumbnail_url_resolver = null
+	): array {
 		$extras = [];
 		foreach ( $service->extras() as $extra ) {
 			$extras[] = $extra->to_array();
@@ -83,10 +98,15 @@ final class AdminCatalogSerializer {
 			$published_keys[] = $published->key();
 		}
 
+		$thumbnail_id  = $service->thumbnail_id();
+		$thumbnail_url = self::resolve_thumbnail_url( $thumbnail_id, $thumbnail_url_resolver );
+
 		return [
 			'service_id'           => $service->service_id(),
 			'names'                => $service->names()->to_array(),
 			'is_active'            => $service->is_active(),
+			'thumbnail_id'         => $thumbnail_id,
+			'thumbnail_url'        => $thumbnail_url,
 			'gender_rule'          => $service->gender_rule(),
 			'min_age'              => $service->min_age(),
 			'max_age'              => $service->max_age(),
@@ -100,17 +120,43 @@ final class AdminCatalogSerializer {
 	/**
 	 * Serializes a list of ServiceRecord instances.
 	 *
-	 * @param ServiceRecord[]                        $services        Service list.
-	 * @param ExtraFieldMappingCheckerInterface|null $mapping_checker Optional compatibility checker.
+	 * @param ServiceRecord[]                        $services               Service list.
+	 * @param ExtraFieldMappingCheckerInterface|null $mapping_checker        Optional compatibility checker.
+	 * @param callable|null                          $thumbnail_url_resolver Optional callable(?int): ?string overriding URL resolution.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function services( array $services, ?ExtraFieldMappingCheckerInterface $mapping_checker = null ): array {
+	public static function services(
+		array $services,
+		?ExtraFieldMappingCheckerInterface $mapping_checker = null,
+		?callable $thumbnail_url_resolver = null
+	): array {
 		$items = [];
 		foreach ( $services as $service ) {
-			$items[] = self::service( $service, $mapping_checker );
+			$items[] = self::service( $service, $mapping_checker, $thumbnail_url_resolver );
 		}
 
 		return $items;
+	}
+
+	/**
+	 * Resolves a thumbnail URL via injected callback or default CatalogThumbnailSupport helper.
+	 *
+	 * @param int|null      $thumbnail_id Nullable attachment ID.
+	 * @param callable|null $resolver     Optional resolver callback.
+	 * @return string|null
+	 */
+	private static function resolve_thumbnail_url( ?int $thumbnail_id, ?callable $resolver ): ?string {
+		if ( null === $thumbnail_id ) {
+			return null;
+		}
+
+		if ( null !== $resolver ) {
+			$url = $resolver( $thumbnail_id );
+
+			return is_string( $url ) && '' !== $url ? $url : null;
+		}
+
+		return CatalogThumbnailSupport::resolve_url( $thumbnail_id );
 	}
 
 	/**

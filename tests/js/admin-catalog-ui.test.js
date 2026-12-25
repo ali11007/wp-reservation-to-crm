@@ -841,6 +841,118 @@ describe( 'IMP-033 admin catalog UI interactions and AC-007', () => {
 		await flushPromises();
 		expect( container.textContent ).toContain( 'Cardiology' );
 	} );
+
+	test( 'selects, previews, saves, and removes circular thumbnails for doctors and services via wp.media', async () => {
+		const { state, fetchMock } = createMockApiServer();
+		window.fetch = fetchMock;
+
+		const listeners = {};
+		let selectedAttachment = {
+			id: 77,
+			url: 'https://clinic.test/wp-content/uploads/doc-full.jpg',
+			sizes: {
+				thumbnail: {
+					url: 'https://clinic.test/wp-content/uploads/doc-150x150.jpg',
+				},
+			},
+		};
+		const mockFrame = {
+			on: jest.fn( ( eventName, callback ) => {
+				listeners[ eventName ] = callback;
+			} ),
+			state: () => ( {
+				get: () => ( {
+					first: () => ( {
+						toJSON: () => selectedAttachment,
+					} ),
+				} ),
+			} ),
+			open: jest.fn( () => {
+				if ( listeners.select ) {
+					listeners.select();
+				}
+			} ),
+		};
+		window.wp = {
+			media: jest.fn( () => mockFrame ),
+		};
+
+		await act( async () => {
+			root.render( createElement( App, { initialTab: 'doctors' } ) );
+		} );
+		await flushPromises();
+
+		const docRow = Array.from(
+			container.querySelectorAll( 'tbody tr' )
+		).find( ( row ) => row.textContent.includes( 'Dr. One' ) );
+		expect(
+			docRow.querySelector( '.mc-catalog-table-thumb-placeholder' )
+		).not.toBeNull();
+
+		await clickElement( findByText( docRow, 'button', 'Edit' ) );
+		await clickElement( findByText( container, 'button', 'Select image' ) );
+
+		const previewImg = container.querySelector( '.mc-thumbnail-preview' );
+		expect( previewImg ).not.toBeNull();
+		expect( previewImg.getAttribute( 'src' ) ).toBe(
+			'https://clinic.test/wp-content/uploads/doc-150x150.jpg'
+		);
+
+		await clickElement( findByText( container, 'button', 'Save doctor' ) );
+		await flushPromises();
+
+		const putDocRequest = state.requests.find(
+			( req ) =>
+				req.method === 'PUT' && req.path === `/doctors/${ DOC_1 }`
+		);
+		expect( putDocRequest.body.thumbnail_id ).toBe( 77 );
+
+		await clickElement( findByText( container, 'button', 'Remove image' ) );
+		expect(
+			container.querySelector( '.mc-thumbnail-preview-placeholder' )
+		).not.toBeNull();
+		await clickElement( findByText( container, 'button', 'Save doctor' ) );
+		await flushPromises();
+
+		const clearDocRequest = state.requests
+			.filter(
+				( req ) =>
+					req.method === 'PUT' && req.path === `/doctors/${ DOC_1 }`
+			)
+			.pop();
+		expect( clearDocRequest.body.thumbnail_id ).toBeNull();
+
+		// Switch to services and pick a thumbnail.
+		selectedAttachment = {
+			id: 88,
+			url: 'https://clinic.test/wp-content/uploads/svc-full.jpg',
+			sizes: {
+				thumbnail: {
+					url: 'https://clinic.test/wp-content/uploads/svc-150x150.jpg',
+				},
+			},
+		};
+		await clickElement(
+			findByText( container, '[role="tab"]', 'Services' )
+		);
+		await flushPromises();
+		const svcRow = Array.from(
+			container.querySelectorAll( 'tbody tr' )
+		).find( ( row ) => row.textContent.includes( 'Cardiology' ) );
+		await clickElement( findByText( svcRow, 'button', 'Edit' ) );
+		await flushPromises();
+		await clickElement( findByText( container, 'button', 'Select image' ) );
+		await clickElement( findByText( container, 'button', 'Save service' ) );
+		await flushPromises();
+
+		const putSvcRequest = state.requests.find(
+			( req ) =>
+				req.method === 'PUT' && req.path === `/services/${ SVC_1 }`
+		);
+		expect( putSvcRequest.body.thumbnail_id ).toBe( 88 );
+
+		delete window.wp;
+	} );
 } );
 
 async function changeInputByLabel( container, labelText, value ) {

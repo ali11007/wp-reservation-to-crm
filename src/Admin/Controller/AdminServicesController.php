@@ -158,7 +158,8 @@ final class AdminServicesController extends AbstractAdminController {
 					$dto->gender_rule(),
 					$dto->min_age(),
 					$dto->max_age(),
-					$dto->extras()
+					$dto->extras(),
+					$dto->thumbnail_id()
 				);
 
 				return AdminRestResponse::created(
@@ -187,7 +188,9 @@ final class AdminServicesController extends AbstractAdminController {
 					$dto->gender_rule(),
 					$dto->min_age(),
 					$dto->max_age(),
-					$dto->extras()
+					$dto->extras(),
+					$dto->thumbnail_id(),
+					$dto->has_thumbnail_id()
 				);
 
 				return AdminRestResponse::ok(

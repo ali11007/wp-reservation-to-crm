@@ -17,10 +17,13 @@ import {
 } from './catalog-validation';
 import { ImpactConfirmationPanel } from './ImpactConfirmationPanel';
 import { Notice } from './Notice';
+import { CatalogTableThumbnail, ThumbnailPicker } from './ThumbnailPicker';
 
 const createEmptyServiceForm = () => ( {
 	names: { fa: '', ar: '', en: '' },
 	is_active: true,
+	thumbnail_id: null,
+	thumbnail_url: null,
 	gender_rule: 'any',
 	min_age: '',
 	max_age: '',
@@ -115,6 +118,8 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 				en: service.names?.en || '',
 			},
 			is_active: Boolean( service.is_active ),
+			thumbnail_id: service.thumbnail_id ?? null,
+			thumbnail_url: service.thumbnail_url ?? null,
 			gender_rule: service.gender_rule || 'any',
 			min_age:
 				service.min_age === null || service.min_age === undefined
@@ -602,6 +607,18 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 					)
 				)
 			),
+			createElement( ThumbnailPicker, {
+				label: __( 'Service thumbnail image', 'mahan-clinic-booking' ),
+				thumbnailId: form.thumbnail_id,
+				thumbnailUrl: form.thumbnail_url,
+				disabled: busy,
+				onChange: ( next ) =>
+					setForm( ( prev ) => ( {
+						...prev,
+						thumbnail_id: next.thumbnail_id,
+						thumbnail_url: next.thumbnail_url,
+					} ) ),
+			} ),
 			createElement(
 				'p',
 				{},
@@ -982,6 +999,11 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 							{},
 							createElement(
 								'th',
+								{ className: 'mc-catalog-image-col' },
+								__( 'Image', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
 								{},
 								__( 'English', 'mahan-clinic-booking' )
 							),
@@ -1024,6 +1046,14 @@ export const ServicesManager = ( { refreshToken = 0 } ) => {
 							createElement(
 								'tr',
 								{ key: service.service_id },
+								createElement(
+									'td',
+									{ className: 'mc-catalog-image-col' },
+									createElement( CatalogTableThumbnail, {
+										thumbnailUrl:
+											service.thumbnail_url || null,
+									} )
+								),
 								createElement(
 									'td',
 									{},

@@ -12,10 +12,13 @@ import { adminRequest } from './api';
 import { LOCALES, validateDoctorForm } from './catalog-validation';
 import { ImpactConfirmationPanel } from './ImpactConfirmationPanel';
 import { Notice } from './Notice';
+import { CatalogTableThumbnail, ThumbnailPicker } from './ThumbnailPicker';
 
 const EMPTY_DOCTOR_FORM = {
 	names: { fa: '', ar: '', en: '' },
 	is_active: true,
+	thumbnail_id: null,
+	thumbnail_url: null,
 };
 
 export const DoctorsManager = ( { onCatalogChanged } ) => {
@@ -51,6 +54,8 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 		setForm( {
 			names: { fa: '', ar: '', en: '' },
 			is_active: true,
+			thumbnail_id: null,
+			thumbnail_url: null,
 		} );
 		setValidationErrors( [] );
 	};
@@ -68,6 +73,8 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 				en: doctor.names?.en || '',
 			},
 			is_active: Boolean( doctor.is_active ),
+			thumbnail_id: doctor.thumbnail_id ?? null,
+			thumbnail_url: doctor.thumbnail_url ?? null,
 		} );
 	};
 
@@ -113,6 +120,7 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 					warning: preview.warning,
 					payload: validation.payload,
 					existingNames: existing.names,
+					existingThumbnailId: existing.thumbnail_id ?? null,
 				} );
 				return;
 			}
@@ -127,6 +135,8 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 				setForm( {
 					names: { ...result.doctor.names },
 					is_active: Boolean( result.doctor.is_active ),
+					thumbnail_id: result.doctor.thumbnail_id ?? null,
+					thumbnail_url: result.doctor.thumbnail_url ?? null,
 				} );
 			}
 			await load();
@@ -191,7 +201,13 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 		setNotice( '' );
 		setBusy( true );
 		try {
-			const { type, doctorId, payload, existingNames } = pendingImpact;
+			const {
+				type,
+				doctorId,
+				payload,
+				existingNames,
+				existingThumbnailId,
+			} = pendingImpact;
 			if ( type === 'deactivate' || type === 'deactivate_from_form' ) {
 				const outcome = await adminRequest(
 					`/doctors/${ doctorId }/deactivate`,
@@ -204,11 +220,14 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 					existingNames &&
 					( payload.names.fa !== existingNames.fa ||
 						payload.names.ar !== existingNames.ar ||
-						payload.names.en !== existingNames.en )
+						payload.names.en !== existingNames.en ||
+						( payload.thumbnail_id ?? null ) !==
+							( existingThumbnailId ?? null ) )
 				) {
 					await adminRequest( `/doctors/${ doctorId }`, 'PUT', {
 						names: payload.names,
 						is_active: false,
+						thumbnail_id: payload.thumbnail_id ?? null,
 					} );
 				}
 				if ( editingDoctorId === doctorId ) {
@@ -325,6 +344,18 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 					)
 				)
 			),
+			createElement( ThumbnailPicker, {
+				label: __( 'Doctor thumbnail image', 'mahan-clinic-booking' ),
+				thumbnailId: form.thumbnail_id,
+				thumbnailUrl: form.thumbnail_url,
+				disabled: busy,
+				onChange: ( next ) =>
+					setForm( ( prev ) => ( {
+						...prev,
+						thumbnail_id: next.thumbnail_id,
+						thumbnail_url: next.thumbnail_url,
+					} ) ),
+			} ),
 			createElement(
 				'p',
 				{},
@@ -396,6 +427,11 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 							{},
 							createElement(
 								'th',
+								{ className: 'mc-catalog-image-col' },
+								__( 'Image', 'mahan-clinic-booking' )
+							),
+							createElement(
+								'th',
 								{},
 								__( 'English', 'mahan-clinic-booking' )
 							),
@@ -428,6 +464,14 @@ export const DoctorsManager = ( { onCatalogChanged } ) => {
 							createElement(
 								'tr',
 								{ key: doctor.doctor_id },
+								createElement(
+									'td',
+									{ className: 'mc-catalog-image-col' },
+									createElement( CatalogTableThumbnail, {
+										thumbnailUrl:
+											doctor.thumbnail_url || null,
+									} )
+								),
 								createElement(
 									'td',
 									{},

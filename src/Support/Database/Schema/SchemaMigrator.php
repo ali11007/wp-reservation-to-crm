@@ -88,7 +88,10 @@ final class SchemaMigrator {
 		$this->preflight           = $preflight ?? new SchemaPreflight();
 		$this->preferred_collation = $preferred_collation;
 
-		$list = $migrations ?? [ new MigrationV1Baseline() ];
+		$list = $migrations ?? [
+			new MigrationV1Baseline(),
+			new MigrationV2AddCatalogThumbnails(),
+		];
 		if ( [] === $list ) {
 			throw new InvalidArgumentException( 'At least one schema migration must be registered.' );
 		}

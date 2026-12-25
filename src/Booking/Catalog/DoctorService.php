@@ -64,6 +64,13 @@ final class DoctorService {
 	private $current_user_id_provider;
 
 	/**
+	 * Optional thumbnail attachment validator callable(int): bool.
+	 *
+	 * @var callable|null
+	 */
+	private $thumbnail_validator;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param DoctorRepository               $doctors                  Doctor repository.
@@ -72,6 +79,7 @@ final class DoctorService {
 	 * @param CapabilityGuard                $capability_guard         Capability guard.
 	 * @param DoctorImpactHookInterface|null $impact_hook              Optional deactivation/deletion impact hook.
 	 * @param callable|null                  $current_user_id_provider Optional current WordPress user ID resolver.
+	 * @param callable|null                  $thumbnail_validator      Optional image attachment validator callable(int): bool.
 	 */
 	public function __construct(
 		DoctorRepository $doctors,
@@ -79,7 +87,8 @@ final class DoctorService {
 		TransactionRunner $transactions,
 		CapabilityGuard $capability_guard,
 		?DoctorImpactHookInterface $impact_hook = null,
-		?callable $current_user_id_provider = null
+		?callable $current_user_id_provider = null,
+		?callable $thumbnail_validator = null
 	) {
 		$this->doctors                  = $doctors;
 		$this->slots                    = $slots;
@@ -87,6 +96,7 @@ final class DoctorService {
 		$this->capability_guard         = $capability_guard;
 		$this->impact_hook              = $impact_hook;
 		$this->current_user_id_provider = $current_user_id_provider;
+		$this->thumbnail_validator      = $thumbnail_validator;
 	}
 
 	/**
@@ -94,43 +104,56 @@ final class DoctorService {
 	 *
 	 * @param array<string, mixed> $localized_names Explicit 'fa', 'ar', 'en' name map.
 	 * @param bool                 $is_active       Initial active state (default true).
+	 * @param int|null             $thumbnail_id    Optional WordPress image attachment ID.
 	 * @return DoctorRecord
-	 * @throws CatalogValidationException When unauthorized or localized names are invalid.
+	 * @throws CatalogValidationException When unauthorized, localized names, or thumbnail ID are invalid.
 	 */
-	public function create( array $localized_names, bool $is_active = true ): DoctorRecord {
+	public function create( array $localized_names, bool $is_active = true, ?int $thumbnail_id = null ): DoctorRecord {
 		$this->assert_admin_authorized();
 
-		$names     = LocalizedNameSet::from_array( $localized_names );
+		$names = LocalizedNameSet::from_array( $localized_names );
+		CatalogThumbnailSupport::assert_valid_thumbnail_id( $thumbnail_id, $this->thumbnail_validator );
 		$doctor_id = Uuid::generate_v4_binary();
 		$actor_id  = $this->resolve_current_user_id();
 
 		return $this->transactions->run(
-			function ( DatabaseConnectionInterface $conn ) use ( $doctor_id, $names, $is_active, $actor_id ): DoctorRecord {
+			function ( DatabaseConnectionInterface $conn ) use ( $doctor_id, $names, $is_active, $actor_id, $thumbnail_id ): DoctorRecord {
 				unset( $conn );
 
-				return $this->doctors->insert_with_calendar_revision( $doctor_id, $names, $is_active, $actor_id );
+				return $this->doctors->insert_with_calendar_revision( $doctor_id, $names, $is_active, $actor_id, $thumbnail_id );
 			}
 		);
 	}
 
 	/**
-	 * Updates a doctor's localized names and active status (retaining configuration and handling deactivation safely).
+	 * Updates a doctor's localized names, active status, and optional thumbnail (retaining config and handling deactivation safely).
 	 *
-	 * @param string               $doctor_uuid     Canonical doctor UUID string.
-	 * @param array<string, mixed> $localized_names Explicit 'fa', 'ar', 'en' name map.
-	 * @param bool                 $is_active       Desired active flag.
+	 * @param string               $doctor_uuid      Canonical doctor UUID string.
+	 * @param array<string, mixed> $localized_names  Explicit 'fa', 'ar', 'en' name map.
+	 * @param bool                 $is_active        Desired active flag.
+	 * @param int|null             $thumbnail_id     Optional WordPress image attachment ID (null clears when $update_thumbnail is true).
+	 * @param bool                 $update_thumbnail When false, preserves existing thumbnail_id.
 	 * @return DoctorRecord
-	 * @throws CatalogValidationException When unauthorized, UUID is invalid, or doctor is missing.
+	 * @throws CatalogValidationException When unauthorized, UUID/thumbnail is invalid, or doctor is missing.
 	 */
-	public function update( string $doctor_uuid, array $localized_names, bool $is_active ): DoctorRecord {
+	public function update(
+		string $doctor_uuid,
+		array $localized_names,
+		bool $is_active,
+		?int $thumbnail_id = null,
+		bool $update_thumbnail = false
+	): DoctorRecord {
 		$this->assert_admin_authorized();
 
 		$doctor_binary = $this->parse_doctor_uuid( $doctor_uuid );
 		$names         = LocalizedNameSet::from_array( $localized_names );
-		$actor_id      = $this->resolve_current_user_id();
+		if ( $update_thumbnail ) {
+			CatalogThumbnailSupport::assert_valid_thumbnail_id( $thumbnail_id, $this->thumbnail_validator );
+		}
+		$actor_id = $this->resolve_current_user_id();
 
 		return $this->transactions->run(
-			function ( DatabaseConnectionInterface $conn ) use ( $doctor_binary, $names, $is_active, $actor_id ): DoctorRecord {
+			function ( DatabaseConnectionInterface $conn ) use ( $doctor_binary, $names, $is_active, $actor_id, $thumbnail_id, $update_thumbnail ): DoctorRecord {
 				unset( $conn );
 
 				$existing = $this->doctors->lock_by_id( $doctor_binary );
@@ -149,7 +172,9 @@ final class DoctorService {
 					$this->doctors->increment_calendar_revision( $doctor_binary, $actor_id );
 				}
 
-				return $this->doctors->update_doctor( $doctor_binary, $names, $is_active );
+				$resolved_thumbnail = $update_thumbnail ? $thumbnail_id : $existing->thumbnail_id();
+
+				return $this->doctors->update_doctor( $doctor_binary, $names, $is_active, $resolved_thumbnail );
 			}
 		);
 	}
@@ -185,7 +210,7 @@ final class DoctorService {
 					$this->doctors->increment_calendar_revision( $doctor_binary, $actor_id );
 				}
 
-				return $this->doctors->update_doctor( $doctor_binary, $existing->names(), false );
+				return $this->doctors->update_doctor( $doctor_binary, $existing->names(), false, $existing->thumbnail_id() );
 			}
 		);
 	}

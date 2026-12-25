@@ -26,7 +26,7 @@ final class ServiceRepository {
 	 *
 	 * @var string
 	 */
-	public const SELECT_COLUMNS = '`service_id`, `name_fa`, `name_ar`, `name_en`, `is_active`, `gender_rule`, `min_age`, `max_age`, `fields_json`, `created_at`, `updated_at`';
+	public const SELECT_COLUMNS = '`service_id`, `name_fa`, `name_ar`, `name_en`, `is_active`, `thumbnail_id`, `gender_rule`, `min_age`, `max_age`, `fields_json`, `created_at`, `updated_at`';
 
 	/**
 	 * Queryable database connection.
@@ -160,6 +160,7 @@ final class ServiceRepository {
 	 * @param int|null            $min_age           Inclusive min age or null.
 	 * @param int|null            $max_age           Inclusive max age or null.
 	 * @param ServiceExtraField[] $extras            Canonical extra field definitions.
+	 * @param int|null            $thumbnail_id      Optional WordPress image attachment ID.
 	 * @return ServiceRecord
 	 * @throws CatalogValidationException When insert fails.
 	 */
@@ -170,7 +171,8 @@ final class ServiceRepository {
 		string $gender_rule,
 		?int $min_age,
 		?int $max_age,
-		array $extras
+		array $extras,
+		?int $thumbnail_id = null
 	): ServiceRecord {
 		$now_utc = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
 		$record  = new ServiceRecord(
@@ -182,20 +184,22 @@ final class ServiceRepository {
 			$max_age,
 			$extras,
 			$now_utc,
-			$now_utc
+			$now_utc,
+			$thumbnail_id
 		);
 
 		$this->utc_guard->verify_utc_session( $this->connection );
 
 		$table    = $this->config->table_name( 'mc_services' );
 		$affected = $this->connection->execute(
-			"INSERT INTO `{$table}` (`service_id`, `name_fa`, `name_ar`, `name_en`, `is_active`, `gender_rule`, `min_age`, `max_age`, `fields_json`, `created_at`, `updated_at`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
+			"INSERT INTO `{$table}` (`service_id`, `name_fa`, `name_ar`, `name_en`, `is_active`, `thumbnail_id`, `gender_rule`, `min_age`, `max_age`, `fields_json`, `created_at`, `updated_at`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
 			[
 				$record->service_id_binary(),
 				$record->names()->fa(),
 				$record->names()->ar(),
 				$record->names()->en(),
 				$record->is_active() ? 1 : 0,
+				$record->thumbnail_id(),
 				$record->gender_rule(),
 				$record->min_age(),
 				$record->max_age(),
@@ -220,6 +224,7 @@ final class ServiceRepository {
 	 * @param int|null            $min_age           Inclusive min age or null.
 	 * @param int|null            $max_age           Inclusive max age or null.
 	 * @param ServiceExtraField[] $extras            Canonical extra field definitions.
+	 * @param int|null            $thumbnail_id      Optional WordPress image attachment ID.
 	 * @return ServiceRecord
 	 * @throws CatalogValidationException When service does not exist.
 	 */
@@ -230,7 +235,8 @@ final class ServiceRepository {
 		string $gender_rule,
 		?int $min_age,
 		?int $max_age,
-		array $extras
+		array $extras,
+		?int $thumbnail_id = null
 	): ServiceRecord {
 		$now_utc = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
 		$record  = new ServiceRecord(
@@ -242,19 +248,21 @@ final class ServiceRepository {
 			$max_age,
 			$extras,
 			$now_utc,
-			$now_utc
+			$now_utc,
+			$thumbnail_id
 		);
 
 		$this->utc_guard->verify_utc_session( $this->connection );
 
 		$table = $this->config->table_name( 'mc_services' );
 		$this->connection->execute(
-			"UPDATE `{$table}` SET `name_fa` = ?, `name_ar` = ?, `name_en` = ?, `is_active` = ?, `gender_rule` = ?, `min_age` = ?, `max_age` = ?, `fields_json` = ?, `updated_at` = UTC_TIMESTAMP(6) WHERE `service_id` = ?",
+			"UPDATE `{$table}` SET `name_fa` = ?, `name_ar` = ?, `name_en` = ?, `is_active` = ?, `thumbnail_id` = ?, `gender_rule` = ?, `min_age` = ?, `max_age` = ?, `fields_json` = ?, `updated_at` = UTC_TIMESTAMP(6) WHERE `service_id` = ?",
 			[
 				$record->names()->fa(),
 				$record->names()->ar(),
 				$record->names()->en(),
 				$record->is_active() ? 1 : 0,
+				$record->thumbnail_id(),
 				$record->gender_rule(),
 				$record->min_age(),
 				$record->max_age(),

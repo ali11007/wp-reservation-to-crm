@@ -1657,26 +1657,28 @@ final class AdminCatalogSettingsHttpBoundaryTest extends TestCase {
 				if ( false !== stripos( $norm, 'INSERT INTO wp_mc_doctors ' ) ) {
 					$id                   = (string) $params[0];
 					$this->doctors[ $id ] = [
-						'doctor_id'  => $id,
-						'name_fa'    => (string) $params[1],
-						'name_ar'    => (string) $params[2],
-						'name_en'    => (string) $params[3],
-						'is_active'  => (int) $params[4],
-						'created_at' => $this->utc_now,
-						'updated_at' => $this->utc_now,
+						'doctor_id'    => $id,
+						'name_fa'      => (string) $params[1],
+						'name_ar'      => (string) $params[2],
+						'name_en'      => (string) $params[3],
+						'is_active'    => (int) $params[4],
+						'thumbnail_id' => $params[5],
+						'created_at'   => $this->utc_now,
+						'updated_at'   => $this->utc_now,
 					];
 					return 1;
 				}
 				if ( false !== stripos( $norm, 'UPDATE wp_mc_doctors SET' ) ) {
-					$id = (string) $params[4];
+					$id = (string) $params[5];
 					if ( ! isset( $this->doctors[ $id ] ) ) {
 						return 0;
 					}
-					$this->doctors[ $id ]['name_fa']    = (string) $params[0];
-					$this->doctors[ $id ]['name_ar']    = (string) $params[1];
-					$this->doctors[ $id ]['name_en']    = (string) $params[2];
-					$this->doctors[ $id ]['is_active']  = (int) $params[3];
-					$this->doctors[ $id ]['updated_at'] = $this->utc_now;
+					$this->doctors[ $id ]['name_fa']      = (string) $params[0];
+					$this->doctors[ $id ]['name_ar']      = (string) $params[1];
+					$this->doctors[ $id ]['name_en']      = (string) $params[2];
+					$this->doctors[ $id ]['is_active']    = (int) $params[3];
+					$this->doctors[ $id ]['thumbnail_id'] = $params[4];
+					$this->doctors[ $id ]['updated_at']   = $this->utc_now;
 					return 1;
 				}
 				if ( false !== stripos( $norm, 'DELETE FROM wp_mc_doctors ' ) ) {
@@ -1742,34 +1744,36 @@ final class AdminCatalogSettingsHttpBoundaryTest extends TestCase {
 				if ( false !== stripos( $norm, 'INSERT INTO wp_mc_services ' ) ) {
 					$id                    = (string) $params[0];
 					$this->services[ $id ] = [
-						'service_id'  => $id,
-						'name_fa'     => (string) $params[1],
-						'name_ar'     => (string) $params[2],
-						'name_en'     => (string) $params[3],
-						'is_active'   => (int) $params[4],
-						'gender_rule' => (string) $params[5],
-						'min_age'     => $params[6],
-						'max_age'     => $params[7],
-						'fields_json' => (string) $params[8],
-						'created_at'  => $this->utc_now,
-						'updated_at'  => $this->utc_now,
+						'service_id'   => $id,
+						'name_fa'      => (string) $params[1],
+						'name_ar'      => (string) $params[2],
+						'name_en'      => (string) $params[3],
+						'is_active'    => (int) $params[4],
+						'thumbnail_id' => $params[5],
+						'gender_rule'  => (string) $params[6],
+						'min_age'      => $params[7],
+						'max_age'      => $params[8],
+						'fields_json'  => (string) $params[9],
+						'created_at'   => $this->utc_now,
+						'updated_at'   => $this->utc_now,
 					];
 					return 1;
 				}
 				if ( false !== stripos( $norm, 'UPDATE wp_mc_services SET' ) ) {
-					$id = (string) $params[8];
+					$id = (string) $params[9];
 					if ( ! isset( $this->services[ $id ] ) ) {
 						return 0;
 					}
-					$this->services[ $id ]['name_fa']     = (string) $params[0];
-					$this->services[ $id ]['name_ar']     = (string) $params[1];
-					$this->services[ $id ]['name_en']     = (string) $params[2];
-					$this->services[ $id ]['is_active']   = (int) $params[3];
-					$this->services[ $id ]['gender_rule'] = (string) $params[4];
-					$this->services[ $id ]['min_age']     = $params[5];
-					$this->services[ $id ]['max_age']     = $params[6];
-					$this->services[ $id ]['fields_json'] = (string) $params[7];
-					$this->services[ $id ]['updated_at']  = $this->utc_now;
+					$this->services[ $id ]['name_fa']      = (string) $params[0];
+					$this->services[ $id ]['name_ar']      = (string) $params[1];
+					$this->services[ $id ]['name_en']      = (string) $params[2];
+					$this->services[ $id ]['is_active']    = (int) $params[3];
+					$this->services[ $id ]['thumbnail_id'] = $params[4];
+					$this->services[ $id ]['gender_rule']  = (string) $params[5];
+					$this->services[ $id ]['min_age']      = $params[6];
+					$this->services[ $id ]['max_age']      = $params[7];
+					$this->services[ $id ]['fields_json']  = (string) $params[8];
+					$this->services[ $id ]['updated_at']   = $this->utc_now;
 					return 1;
 				}
 				if ( false !== stripos( $norm, 'DELETE FROM wp_mc_services ' ) ) {

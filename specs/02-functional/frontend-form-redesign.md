@@ -62,7 +62,7 @@ Replace the current generic public booking UI with the visual design and guided 
 
 **Change**
 
-- Present services and doctors as full-width selectable option cards with a radio-style selected indicator, title, and secondary metadata, following the Figma examples.
+- Present services and doctors as full-width selectable option cards with a radio-style selected indicator, a circular thumbnail (`44×44px` desktop, `40×40px` mobile; gray circle placeholder when no image is configured or fails to load) immediately before the title, title, and secondary metadata, following the Figma examples.
 - Service metadata comes from the selected locale's service record and includes applicable gender and age eligibility in concise localized text. Do not invent eligibility when a rule is unrestricted or missing.
 - Doctor cards use the selected locale's doctor name and any existing role/specialty field available in the API. If there is no role/specialty data, show only the doctor name.
 - Keep choice lists dynamic, ordered as returned by the API, and preserve loading, empty-list, busy, and error states.

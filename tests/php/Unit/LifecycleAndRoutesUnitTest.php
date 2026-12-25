@@ -357,7 +357,7 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 			$this->assertSame( [], $wpdb->tables );
 			$this->assertSame( [], $wpdb->field_maps );
 
-			// Activation installs all 14 tables, records schema v1, and seeds the 11 fixed Release 1 mappings.
+			// Activation installs all 14 tables, records schema v2, and seeds the 11 fixed Release 1 mappings.
 			$plugin->handle_activation();
 
 			$this->assertTrue( $plugin->lifecycle()->is_active() );
@@ -365,9 +365,9 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 			foreach ( NonSecretConfig::allowed_table_suffixes() as $suffix ) {
 				$this->assertArrayHasKey( 'clinic_' . $suffix, $wpdb->tables );
 			}
-			$this->assertSame( 1, WpOptionShimStore::$values[ NonSecretConfig::OPTION_SCHEMA_VERSION ] );
+			$this->assertSame( 2, WpOptionShimStore::$values[ NonSecretConfig::OPTION_SCHEMA_VERSION ] );
 			$this->assertFalse( WpOptionShimStore::$autoload[ NonSecretConfig::OPTION_SCHEMA_VERSION ] );
-			$this->assertSame( [ 1 ], array_keys( $wpdb->ledger ) );
+			$this->assertSame( [ 1, 2 ], array_keys( $wpdb->ledger ) );
 			$this->assertCount( 11, $wpdb->field_maps );
 			$this->assertArrayHasKey( 'first_name', $wpdb->field_maps );
 			$this->assertArrayHasKey( 'appointment_time', $wpdb->field_maps );
@@ -375,7 +375,7 @@ final class LifecycleAndRoutesUnitTest extends TestCase {
 			// Re-activation is idempotent.
 			$plugin->handle_activation();
 			$this->assertCount( 14, $wpdb->tables );
-			$this->assertSame( [ 1 ], array_keys( $wpdb->ledger ) );
+			$this->assertSame( [ 1, 2 ], array_keys( $wpdb->ledger ) );
 			$this->assertCount( 11, $wpdb->field_maps );
 
 			// Unsupported database server refuses activation and seeds zero mappings.

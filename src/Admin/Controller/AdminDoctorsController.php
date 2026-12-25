@@ -106,7 +106,7 @@ final class AdminDoctorsController extends AbstractAdminController {
 		return $this->mutation_handler(
 			function ( AdminRequestInput $input ): AdminRestResponse {
 				$dto    = DoctorWriteRequest::from_input( $input, false );
-				$doctor = $this->doctors->create( $dto->names(), $dto->is_active() );
+				$doctor = $this->doctors->create( $dto->names(), $dto->is_active(), $dto->thumbnail_id() );
 
 				return AdminRestResponse::created(
 					[
@@ -127,7 +127,7 @@ final class AdminDoctorsController extends AbstractAdminController {
 			function ( AdminRequestInput $input ): AdminRestResponse {
 				$doctor_id = $input->require_uuid( 'doctor_id' );
 				$dto       = DoctorWriteRequest::from_input( $input, true );
-				$doctor    = $this->doctors->update( $doctor_id, $dto->names(), $dto->is_active() );
+				$doctor    = $this->doctors->update( $doctor_id, $dto->names(), $dto->is_active(), $dto->thumbnail_id(), $dto->has_thumbnail_id() );
 
 				return AdminRestResponse::ok(
 					[

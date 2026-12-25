@@ -1,0 +1,59 @@
+.mc-thumbnail-picker {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin: 12px 0;
+}
+
+.mc-thumbnail-picker-label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+
+.mc-thumbnail-picker-controls {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.mc-thumbnail-preview,
+.mc-thumbnail-preview-placeholder {
+	border: 1px solid #c3c4c7;
+	border-radius: 50%;
+	display: block;
+	flex: 0 0 56px;
+	height: 56px;
+	width: 56px;
+}
+
+.mc-thumbnail-preview {
+	object-fit: cover;
+}
+
+.mc-thumbnail-preview-placeholder {
+	background: #e5e4de;
+}
+
+.mc-catalog-table-thumb,
+.mc-catalog-table-thumb-placeholder {
+	border: 1px solid #d5d3cb;
+	border-radius: 50%;
+	display: block;
+	height: 36px;
+	width: 36px;
+}
+
+.mc-catalog-table-thumb {
+	object-fit: cover;
+}
+
+.mc-catalog-table-thumb-placeholder {
+	background: #e5e4de;
+}
+
+.mc-catalog-image-col {
+	width: 56px;
+}

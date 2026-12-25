@@ -6,8 +6,8 @@ Public machine data uses Gregorian ASCII `YYYY-MM-DD`/`HH:mm` local grid fields 
 
 | Endpoint | Input | Safe output |
 | --- | --- | --- |
-| `GET /services` | none | Active local services. |
-| `GET /services/{serviceId}/doctors` | allowlisted service ID | Active assigned doctors. |
+| `GET /services` | none | Active local services (including `thumbnailUrl`: public image URL string or `null`, never internal attachment IDs). |
+| `GET /services/{serviceId}/doctors` | allowlisted service ID | Active assigned doctors (including `thumbnailUrl`: public image URL string or `null`, never internal attachment IDs). |
 | `GET /doctors/{doctorId}/slots` | allowlisted doctor ID; today plus 29-date horizon | Every local grid slot normalized as `selectable` or `disabled`, with `localDate`, `localStartTime`, `siteTimezone` (IANA), and explicit UTC `startsAt`/`endsAt` where exposed. |
 | `POST /holds` | selected local slot ID | Opaque hold ID and expiry as explicit UTC ISO instant, maximum ten minutes. |
 | `POST /captcha` | locale | Existing localized CAPTCHA response. |

@@ -48,6 +48,13 @@ final class DoctorRecord {
 	private bool $is_active;
 
 	/**
+	 * Optional WordPress media attachment ID for doctor thumbnail.
+	 *
+	 * @var int|null
+	 */
+	private ?int $thumbnail_id;
+
+	/**
 	 * UTC creation timestamp.
 	 *
 	 * @var DateTimeImmutable
@@ -69,17 +76,23 @@ final class DoctorRecord {
 	 * @param bool              $is_active        Active status.
 	 * @param DateTimeImmutable $created_at       UTC creation instant.
 	 * @param DateTimeImmutable $updated_at       UTC update instant.
-	 * @throws CatalogValidationException When doctor_id_binary is not 16 bytes.
+	 * @param int|null          $thumbnail_id     Optional WordPress image attachment ID.
+	 * @throws CatalogValidationException When doctor_id_binary is not 16 bytes or thumbnail_id is invalid.
 	 */
 	public function __construct(
 		string $doctor_id_binary,
 		LocalizedNameSet $names,
 		bool $is_active,
 		DateTimeImmutable $created_at,
-		DateTimeImmutable $updated_at
+		DateTimeImmutable $updated_at,
+		?int $thumbnail_id = null
 	) {
 		if ( ! Uuid::is_valid_binary( $doctor_id_binary ) ) {
 			throw new CatalogValidationException( 'Doctor ID must be a 16-byte binary UUID.' );
+		}
+
+		if ( null !== $thumbnail_id && $thumbnail_id < 1 ) {
+			throw new CatalogValidationException( 'Doctor thumbnail attachment ID must be a positive integer.' );
 		}
 
 		$utc                    = new DateTimeZone( 'UTC' );
@@ -87,6 +100,7 @@ final class DoctorRecord {
 		$this->doctor_id        = Uuid::from_binary( $doctor_id_binary );
 		$this->names            = $names;
 		$this->is_active        = $is_active;
+		$this->thumbnail_id     = $thumbnail_id;
 		$this->created_at       = $created_at->setTimezone( $utc );
 		$this->updated_at       = $updated_at->setTimezone( $utc );
 	}
@@ -107,6 +121,8 @@ final class DoctorRecord {
 			}
 		}
 
+		$thumbnail_id = array_key_exists( 'thumbnail_id', $row ) && null !== $row['thumbnail_id'] ? (int) $row['thumbnail_id'] : null;
+
 		return new self(
 			(string) $row['doctor_id'],
 			new LocalizedNameSet(
@@ -116,7 +132,8 @@ final class DoctorRecord {
 			),
 			1 === (int) $row['is_active'],
 			InstantCodec::parse_db_utc( (string) $row['created_at'] ),
-			InstantCodec::parse_db_utc( (string) $row['updated_at'] )
+			InstantCodec::parse_db_utc( (string) $row['updated_at'] ),
+			$thumbnail_id
 		);
 	}
 
@@ -154,6 +171,15 @@ final class DoctorRecord {
 	 */
 	public function is_active(): bool {
 		return $this->is_active;
+	}
+
+	/**
+	 * Returns optional WordPress image attachment ID for the doctor thumbnail.
+	 *
+	 * @return int|null
+	 */
+	public function thumbnail_id(): ?int {
+		return $this->thumbnail_id;
 	}
 
 	/**

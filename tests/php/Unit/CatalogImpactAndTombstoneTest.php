@@ -1143,62 +1143,66 @@ final class CatalogImpactAndTombstoneTest extends TestCase {
 
 				if ( false !== strpos( $sql, 'INSERT INTO `wp_mc_doctors`' ) ) {
 					$this->doctors[ $params[0] ] = [
-						'doctor_id'  => $params[0],
-						'name_fa'    => $params[1],
-						'name_ar'    => $params[2],
-						'name_en'    => $params[3],
-						'is_active'  => (int) $params[4],
-						'created_at' => $now,
-						'updated_at' => $now,
+						'doctor_id'    => $params[0],
+						'name_fa'      => $params[1],
+						'name_ar'      => $params[2],
+						'name_en'      => $params[3],
+						'is_active'    => (int) $params[4],
+						'thumbnail_id' => $params[5],
+						'created_at'   => $now,
+						'updated_at'   => $now,
 					];
 
 					return 1;
 				}
 
 				if ( false !== strpos( $sql, 'UPDATE `wp_mc_doctors`' ) ) {
-					$id = $params[4];
+					$id = $params[5];
 					if ( ! isset( $this->doctors[ $id ] ) ) {
 						return 0;
 					}
-					$this->doctors[ $id ]['name_fa']   = $params[0];
-					$this->doctors[ $id ]['name_ar']   = $params[1];
-					$this->doctors[ $id ]['name_en']   = $params[2];
-					$this->doctors[ $id ]['is_active'] = (int) $params[3];
+					$this->doctors[ $id ]['name_fa']      = $params[0];
+					$this->doctors[ $id ]['name_ar']      = $params[1];
+					$this->doctors[ $id ]['name_en']      = $params[2];
+					$this->doctors[ $id ]['is_active']    = (int) $params[3];
+					$this->doctors[ $id ]['thumbnail_id'] = $params[4];
 
 					return 1;
 				}
 
 				if ( false !== strpos( $sql, 'INSERT INTO `wp_mc_services`' ) ) {
 					$this->services[ $params[0] ] = [
-						'service_id'  => $params[0],
-						'name_fa'     => $params[1],
-						'name_ar'     => $params[2],
-						'name_en'     => $params[3],
-						'is_active'   => (int) $params[4],
-						'gender_rule' => $params[5],
-						'min_age'     => $params[6],
-						'max_age'     => $params[7],
-						'fields_json' => $params[8],
-						'created_at'  => $now,
-						'updated_at'  => $now,
+						'service_id'   => $params[0],
+						'name_fa'      => $params[1],
+						'name_ar'      => $params[2],
+						'name_en'      => $params[3],
+						'is_active'    => (int) $params[4],
+						'thumbnail_id' => $params[5],
+						'gender_rule'  => $params[6],
+						'min_age'      => $params[7],
+						'max_age'      => $params[8],
+						'fields_json'  => $params[9],
+						'created_at'   => $now,
+						'updated_at'   => $now,
 					];
 
 					return 1;
 				}
 
 				if ( false !== strpos( $sql, 'UPDATE `wp_mc_services`' ) ) {
-					$id = $params[8];
+					$id = $params[9];
 					if ( ! isset( $this->services[ $id ] ) ) {
 						return 0;
 					}
-					$this->services[ $id ]['name_fa']     = $params[0];
-					$this->services[ $id ]['name_ar']     = $params[1];
-					$this->services[ $id ]['name_en']     = $params[2];
-					$this->services[ $id ]['is_active']   = (int) $params[3];
-					$this->services[ $id ]['gender_rule'] = $params[4];
-					$this->services[ $id ]['min_age']     = $params[5];
-					$this->services[ $id ]['max_age']     = $params[6];
-					$this->services[ $id ]['fields_json'] = $params[7];
+					$this->services[ $id ]['name_fa']      = $params[0];
+					$this->services[ $id ]['name_ar']      = $params[1];
+					$this->services[ $id ]['name_en']      = $params[2];
+					$this->services[ $id ]['is_active']    = (int) $params[3];
+					$this->services[ $id ]['thumbnail_id'] = $params[4];
+					$this->services[ $id ]['gender_rule']  = $params[5];
+					$this->services[ $id ]['min_age']      = $params[6];
+					$this->services[ $id ]['max_age']      = $params[7];
+					$this->services[ $id ]['fields_json']  = $params[8];
 
 					return 1;
 				}

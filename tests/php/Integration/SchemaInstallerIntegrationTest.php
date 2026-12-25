@@ -78,8 +78,8 @@ final class SchemaInstallerIntegrationTest extends TestCase {
 		$migrator     = new SchemaMigrator( $db, $config, $option_store );
 
 		$report = $migrator->migrate();
-		$this->assertSame( [ 1 ], $report->applied_versions() );
-		$this->assertSame( 1, $option_store->get_version() );
+		$this->assertSame( [ 1, 2 ], $report->applied_versions() );
+		$this->assertSame( 2, $option_store->get_version() );
 
 		$introspector = new SchemaIntrospector( $db );
 		$tables_meta  = $introspector->list_plugin_tables_metadata( $config );
@@ -146,10 +146,18 @@ final class SchemaInstallerIntegrationTest extends TestCase {
 		$this->assertTrue( $draft_indexes['owner_doctor_tab']['unique'] );
 		$this->assertSame( [ 'owner_user_id', 'doctor_id', 'tab_nonce_hash' ], $draft_indexes['owner_doctor_tab']['columns'] );
 
+		$doctor_columns = $introspector->column_definitions( self::TEST_PREFIX . 'mc_doctors' );
+		$this->assertArrayHasKey( 'thumbnail_id', $doctor_columns );
+		$this->assertTrue( $doctor_columns['thumbnail_id']['nullable'] );
+
+		$service_columns = $introspector->column_definitions( self::TEST_PREFIX . 'mc_services' );
+		$this->assertArrayHasKey( 'thumbnail_id', $service_columns );
+		$this->assertTrue( $service_columns['thumbnail_id']['nullable'] );
+
 		// Repeat run is idempotent.
 		$repeat = $migrator->migrate();
 		$this->assertSame( [], $repeat->applied_versions() );
-		$this->assertSame( [ 1 ], $repeat->skipped_versions() );
+		$this->assertSame( [ 1, 2 ], $repeat->skipped_versions() );
 	}
 
 	/**

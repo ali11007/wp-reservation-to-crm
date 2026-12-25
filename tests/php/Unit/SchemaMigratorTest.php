@@ -92,25 +92,27 @@ final class SchemaMigratorTest extends TestCase {
 		$migrator = new SchemaMigrator( $conn, $config, $option_store );
 		$first    = $migrator->migrate();
 
-		$this->assertSame( [ 1 ], $first->applied_versions() );
+		$this->assertSame( [ 1, 2 ], $first->applied_versions() );
 		$this->assertSame( [], $first->skipped_versions() );
-		$this->assertSame( 1, $first->current_version() );
+		$this->assertSame( 2, $first->current_version() );
 		$this->assertSame( SchemaPreflight::DEFAULT_UTF8MB4_COLLATION, $first->collation() );
-		$this->assertSame( 1, $options[ NonSecretConfig::OPTION_SCHEMA_VERSION ] );
+		$this->assertSame( 2, $options[ NonSecretConfig::OPTION_SCHEMA_VERSION ] );
 		$this->assertFalse( $autoload_map[ NonSecretConfig::OPTION_SCHEMA_VERSION ] );
 		$this->assertCount( 14, $conn->tables );
 		$this->assertArrayHasKey( 'clinic_mc_doctor_slots', $conn->tables );
-		$this->assertCount( 1, $conn->ledger );
+		$this->assertArrayHasKey( 'thumbnail_id', $conn->tables['clinic_mc_doctors']['columns'] );
+		$this->assertArrayHasKey( 'thumbnail_id', $conn->tables['clinic_mc_services']['columns'] );
+		$this->assertCount( 2, $conn->ledger );
 
 		// Repeat run performs no DDL and no duplicate ledger insertion.
 		$ddl_count_before = count( $conn->executed_ddl );
 		$second           = $migrator->migrate();
 
 		$this->assertSame( [], $second->applied_versions() );
-		$this->assertSame( [ 1 ], $second->skipped_versions() );
-		$this->assertSame( 1, $second->current_version() );
+		$this->assertSame( [ 1, 2 ], $second->skipped_versions() );
+		$this->assertSame( 2, $second->current_version() );
 		$this->assertSame( $ddl_count_before, count( $conn->executed_ddl ) );
-		$this->assertCount( 1, $conn->ledger );
+		$this->assertCount( 2, $conn->ledger );
 	}
 
 	/**
@@ -334,7 +336,7 @@ final class SchemaMigratorTest extends TestCase {
 		);
 
 		$checker->check();
-		$this->assertSame( 1, $option_store->get_version() );
+		$this->assertSame( 2, $option_store->get_version() );
 		$this->assertCount( 14, $conn->tables );
 
 		// Failure surfaces as InstallationException.
