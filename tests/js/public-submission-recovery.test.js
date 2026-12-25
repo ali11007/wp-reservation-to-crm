@@ -239,23 +239,23 @@ describe( 'Public Submission & Recovery UX (IMP-038)', () => {
 		);
 
 		await changeInputValue(
-			container.querySelector( '#mc-field-first-name' ),
+			container.querySelector( '[id$="-field-first-name"]' ),
 			'Sara'
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-last-name' ),
+			container.querySelector( '[id$="-field-last-name"]' ),
 			'Ahmadi'
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-mobile' ),
+			container.querySelector( '[id$="-field-mobile"]' ),
 			'+989121234567'
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-age' ),
+			container.querySelector( '[id$="-field-age"]' ),
 			'30'
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-gender' ),
+			container.querySelector( '[id$="-field-gender"]' ),
 			'female'
 		);
 		await submitForm( container );
@@ -265,7 +265,7 @@ describe( 'Public Submission & Recovery UX (IMP-038)', () => {
 			true
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-captcha-answer' ),
+			container.querySelector( '[id$="-captcha-answer"]' ),
 			'17'
 		);
 		await submitForm( container );

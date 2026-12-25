@@ -281,7 +281,10 @@ export const BookingApp = ( {
 					selectedDoctor.doctorId,
 					selectedService.serviceId
 				);
-				if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				if (
+					! mountedRef.current ||
+					transitionSeqRef.current !== seq
+				) {
 					return;
 				}
 				setSlotGrid( grid );
@@ -296,7 +299,10 @@ export const BookingApp = ( {
 					);
 				}
 			} catch ( err ) {
-				if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				if (
+					! mountedRef.current ||
+					transitionSeqRef.current !== seq
+				) {
 					return;
 				}
 				if ( UNAVAILABLE_CODES.includes( err.code ) ) {
@@ -655,7 +661,10 @@ export const BookingApp = ( {
 					selectedDoctor.doctorId,
 					selectedService.serviceId
 				);
-				if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				if (
+					! mountedRef.current ||
+					transitionSeqRef.current !== seq
+				) {
 					return;
 				}
 				setSlotGrid( grid );
@@ -781,9 +790,8 @@ export const BookingApp = ( {
 		if ( ! termsAccepted ) {
 			errs.terms_accepted = copy.errTermsRequired;
 		}
-		const normalizedCaptcha = normalizeDigitsToAscii(
-			captchaAnswer
-		).trim();
+		const normalizedCaptcha =
+			normalizeDigitsToAscii( captchaAnswer ).trim();
 		if ( normalizedCaptcha === '' ) {
 			errs.captcha = copy.errCaptchaRequired;
 		} else if ( ! /^\d+$/.test( normalizedCaptcha ) ) {
@@ -955,7 +963,10 @@ export const BookingApp = ( {
 					selectedDoctor.doctorId,
 					selectedService.serviceId
 				);
-				if ( ! mountedRef.current || transitionSeqRef.current !== seq ) {
+				if (
+					! mountedRef.current ||
+					transitionSeqRef.current !== seq
+				) {
 					return;
 				}
 				setSlotGrid( grid );
@@ -1010,25 +1021,57 @@ export const BookingApp = ( {
 				createElement( 'h3', {}, title ),
 				createElement(
 					'button',
-					{ type: 'button', className: 'mc-public-summary-edit', onClick: onEdit, disabled: busy },
+					{
+						type: 'button',
+						className: 'mc-public-summary-edit',
+						onClick: onEdit,
+						disabled: busy,
+					},
 					editLabel
 				)
 			),
 			items.length === 1
-				? createElement( 'p', { className: 'mc-public-summary-value' }, items[0].value || '—' )
+				? createElement(
+						'p',
+						{ className: 'mc-public-summary-value' },
+						items[ 0 ].value || '—'
+				  )
 				: createElement(
-					'dl',
-					{},
-					...items.flatMap( ( item ) => [
-						createElement( 'dt', { key: `${ item.key }-label` }, item.label ),
-						createElement( 'dd', { key: `${ item.key }-value` }, item.value || '—' ),
-					] )
-				)
+						'dl',
+						{},
+						...items.flatMap( ( item ) => [
+							createElement(
+								'dt',
+								{ key: `${ item.key }-label` },
+								item.label
+							),
+							createElement(
+								'dd',
+								{ key: `${ item.key }-value` },
+								item.value || '—'
+							),
+						] )
+				  )
 		);
 
+	let genderSummaryLabel = '';
+	if ( details.gender === 'female' ) {
+		genderSummaryLabel = copy.genderFemale;
+	} else if ( details.gender === 'male' ) {
+		genderSummaryLabel = copy.genderMale;
+	}
+
 	const patientSummaryItems = [
-		{ key: 'first-name', label: copy.summaryFirstName, value: details.firstName },
-		{ key: 'last-name', label: copy.summaryLastName, value: details.lastName },
+		{
+			key: 'first-name',
+			label: copy.summaryFirstName,
+			value: details.firstName,
+		},
+		{
+			key: 'last-name',
+			label: copy.summaryLastName,
+			value: details.lastName,
+		},
 		{
 			key: 'mobile',
 			label: copy.summaryMobile,
@@ -1040,14 +1083,16 @@ export const BookingApp = ( {
 		{
 			key: 'gender',
 			label: copy.summaryGender,
-			value: details.gender === 'female' ? copy.genderFemale : details.gender === 'male' ? copy.genderMale : '',
+			value: genderSummaryLabel,
 		},
 		...( Array.isArray( selectedService?.extras )
-			? selectedService.extras.filter( ( extra ) => details.extras?.[ extra.key ] ).map( ( extra ) => ( {
-				key: `extra-${ extra.key }`,
-				label: getLocalizedName( extra.labels, locale ),
-				value: details.extras[ extra.key ],
-			} ) )
+			? selectedService.extras
+					.filter( ( extra ) => details.extras?.[ extra.key ] )
+					.map( ( extra ) => ( {
+						key: `extra-${ extra.key }`,
+						label: getLocalizedName( extra.labels, locale ),
+						value: details.extras[ extra.key ],
+					} ) )
 			: [] ),
 	];
 
@@ -1064,9 +1109,7 @@ export const BookingApp = ( {
 		stepState === STEP_STATES.BOOKED ||
 		stepState === STEP_STATES.BOOKED_NEEDS_REVIEW;
 	const progressState =
-		stepState === STEP_STATES.SUBMITTING
-			? STEP_STATES.SUMMARY
-			: stepState;
+		stepState === STEP_STATES.SUBMITTING ? STEP_STATES.SUMMARY : stepState;
 	const activeIdx = isCompleteState
 		? stepOrder.length
 		: stepOrder.findIndex( ( item ) => item.id === progressState );
@@ -1162,17 +1205,20 @@ export const BookingApp = ( {
 									.join( ' ' ),
 								'aria-current': current ? 'step' : undefined,
 								'aria-label': complete
-									? `${ item.label}: ${ copy.stepComplete }`
+									? `${ item.label }: ${ copy.stepComplete }`
 									: undefined,
 							},
 							createElement(
 								'span',
-								{ className: 'mc-public-step-number', 'aria-hidden': 'true' },
+								{
+									className: 'mc-public-step-number',
+									'aria-hidden': 'true',
+								},
 								complete
 									? createElement( 'img', {
 											src: stepCheck,
 											alt: '',
-										} )
+									  } )
 									: formatNumericDisplay( index + 1, locale )
 							),
 							createElement(
@@ -1186,7 +1232,7 @@ export const BookingApp = ( {
 							} )
 						);
 					} )
-				  )
+			  )
 			: null;
 
 	const footerActions = () => {
@@ -1198,21 +1244,21 @@ export const BookingApp = ( {
 			type = 'button',
 			disabled = busyState,
 			icon,
-		} ) =>
-			{
-				const iconElement = icon
-					? createElement( 'img', {
-							src: icon,
-							alt: '',
-							'aria-hidden': 'true',
-							className: primary
-								? 'mc-public-action-arrow is-forward'
-								: 'mc-public-action-arrow is-back',
-						} )
-					: null;
-				return createElement(
-					'button',
-					{
+		} ) => {
+			const iconElement = icon
+				? createElement( 'img', {
+						src: icon,
+						alt: '',
+						'aria-hidden': 'true',
+						className: primary
+							? 'mc-public-action-arrow is-forward'
+							: 'mc-public-action-arrow is-back',
+				  } )
+				: null;
+			return createElement(
+				'button',
+				{
+					key: `${ primary ? 'primary' : 'secondary' }-${ label }`,
 					type,
 					className: `mc-public-btn mc-public-footer-btn ${
 						primary
@@ -1220,14 +1266,14 @@ export const BookingApp = ( {
 							: 'mc-public-btn-secondary'
 					}`,
 					disabled,
-				onClick,
+					onClick,
 					form,
 				},
 				...( dir === 'rtl'
 					? [ iconElement, label ]
 					: [ label, iconElement ] )
-				);
-			};
+			);
+		};
 
 		const actions = [];
 		const makeBackButton = ( label, onClick ) =>
@@ -1259,7 +1305,7 @@ export const BookingApp = ( {
 			actions.push(
 				makePrimaryButton( copy.continueBtn, {
 					type: 'submit',
-				form: detailsFormId,
+					form: detailsFormId,
 				} )
 			);
 		} else if ( stepState === STEP_STATES.TERMS_CAPTCHA ) {
@@ -1350,7 +1396,7 @@ export const BookingApp = ( {
 							'aria-hidden': 'true',
 						} )
 					)
-				  );
+			  );
 
 	const renderCardThumbnail = ( thumbnailUrl ) => {
 		const validUrl =
@@ -1408,7 +1454,10 @@ export const BookingApp = ( {
 			},
 			createElement(
 				'span',
-				{ className: 'mc-public-card-indicator', 'aria-hidden': 'true' },
+				{
+					className: 'mc-public-card-indicator',
+					'aria-hidden': 'true',
+				},
 				createElement( 'span', {} )
 			),
 			renderCardThumbnail( svc.thumbnailUrl ),
@@ -1433,14 +1482,21 @@ export const BookingApp = ( {
 			{
 				key: doc.doctorId,
 				type: 'button',
-				className: `mc-public-card-btn${ selectedDoctor?.doctorId === doc.doctorId ? ' is-selected' : '' }`,
+				className: `mc-public-card-btn${
+					selectedDoctor?.doctorId === doc.doctorId
+						? ' is-selected'
+						: ''
+				}`,
 				disabled: busy,
 				'aria-pressed': selectedDoctor?.doctorId === doc.doctorId,
 				onClick: () => handleSelectDoctor( doc ),
 			},
 			createElement(
 				'span',
-				{ className: 'mc-public-card-indicator', 'aria-hidden': 'true' },
+				{
+					className: 'mc-public-card-indicator',
+					'aria-hidden': 'true',
+				},
 				createElement( 'span', {} )
 			),
 			renderCardThumbnail( doc.thumbnailUrl ),
@@ -1484,653 +1540,802 @@ export const BookingApp = ( {
 		createElement(
 			'main',
 			{ className: 'mc-public-body' },
-		errorBanner || allFieldErrorMessages.length > 0
-			? createElement(
-					'div',
-					{
-						ref: errorSummaryRef,
-						tabIndex: -1,
-						className: 'mc-public-error-summary',
-						role: 'alert',
-						'aria-live': 'assertive',
-					},
-					createElement( 'strong', {}, copy.errorSummaryTitle ),
-					errorBanner ? createElement( 'p', {}, errorBanner ) : null,
-					allFieldErrorMessages.length > 0
-						? createElement(
-								'ul',
-								{},
-								allFieldErrorMessages.map( ( msg, idx ) =>
-									createElement( 'li', { key: idx }, msg )
-								)
-						  )
-						: null
-			  )
-			: null,
-		showHoldBanner
-			? createElement( HoldCountdownBanner, {
-					hold: activeHold,
-					remainingMs,
-					locale,
-					copy,
-					timezoneLabel: resolveTimezoneDisplay(
-						activeHold.siteTimezone
-					),
-					busy: busy || stepState === STEP_STATES.SUBMITTING,
-					onCancel: handleCancelBooking,
-			  } )
-			: null,
-		stepState === STEP_STATES.LOADING
-			? createElement( StepSkeleton, {
-					variant: STEP_STATES.SERVICE_SELECTION,
-					message: copy.loading,
-					isInitial: true,
-			  } )
-			: null,
-		showPendingSkeleton
-			? createElement( StepSkeleton, {
-					variant: pendingStep,
-					message: getSkeletonMessage( pendingStep ),
-					showHoldPlaceholder:
-						pendingStep === STEP_STATES.DETAILS && ! activeHold,
-			  } )
-			: null,
-		! showPendingSkeleton && stepState === STEP_STATES.UNAVAILABLE
-			? createElement(
-					'section',
-					{
-						className: 'mc-public-booking-unavailable',
-						role: 'status',
-					},
-					createElement( 'h2', {}, copy.unavailableTitle ),
-					createElement(
-						'p',
-						{},
-						unavailableNotice || copy.unavailableDefault
-					)
-			  )
-			: null,
-		! showPendingSkeleton && stepState === STEP_STATES.SERVICE_SELECTION
-			? createElement(
-					'section',
-					{},
-					createElement(
-						'h2',
-						{ id: `${ formInstanceId.current }-service-heading` },
-						copy.chooseServiceTitle
-					),
-					services.length === 0
-						? createElement( 'p', {}, copy.noServices )
-						: createElement(
-							'div',
-							{
-								className: 'mc-public-cards',
-								role: 'group',
-								'aria-labelledby': `${ formInstanceId.current }-service-heading`,
-								'aria-busy': busy,
-							},
-							serviceCards
-						)
-				)
-			: null,
-		! showPendingSkeleton && stepState === STEP_STATES.DOCTOR_SELECTION
-			? createElement(
-					'section',
-					{},
-					createElement(
-						'h2',
-						{ id: `${ formInstanceId.current }-doctor-heading` },
-						copy.chooseDoctorTitle
-					),
-					doctors.length === 0
-						? createElement( 'p', {}, copy.noDoctors )
-						: createElement(
-							'div',
-							{
-								className: 'mc-public-cards',
-								role: 'group',
-								'aria-labelledby': `${ formInstanceId.current }-doctor-heading`,
-								'aria-busy': busy,
-							},
-							doctorCards
-						)
-				)
-			: null,
-		! showPendingSkeleton && stepState === STEP_STATES.SLOT_SELECTION
-			? createElement(
-					'section',
-					{},
-					createElement( 'h2', {}, copy.chooseSlotTitle ),
-					slotGrid
-						? createElement( BookingSlotGrid, {
-								grid: slotGrid,
-								selectedDate,
-								locale,
-								copy,
-								doctorName: getLocalizedName(
-									selectedDoctor?.names,
-									locale
-								),
-								timezoneLabel: resolveTimezoneDisplay(
-									slotGrid.siteTimezone
-								),
-								busy,
-								onSelectDate: handleSelectDate,
-								onSelectSlot: handleSelectSlot,
-						  } )
-						: null,
-			  )
-			: null,
-		! showPendingSkeleton && stepState === STEP_STATES.DETAILS
-			? createElement(
-					'section',
-					{},
-					createElement( 'h2', {}, copy.detailsTitle ),
-					createElement(
-						'form',
+			errorBanner || allFieldErrorMessages.length > 0
+				? createElement(
+						'div',
 						{
-							id: detailsFormId,
-							className: 'mc-public-details-grid',
-							onSubmit: handleDetailsSubmit,
-							noValidate: true,
+							ref: errorSummaryRef,
+							tabIndex: -1,
+							className: 'mc-public-error-summary',
+							role: 'alert',
+							'aria-live': 'assertive',
 						},
-						createElement(
-							'div',
-							{ className: 'mc-public-form-row mc-public-field-first-name' },
-							createElement(
-								'label',
-								{ htmlFor: detailsFieldIds.firstName },
-								`${ copy.firstName } (${ copy.requiredBadge })`
-							),
-							createElement( 'input', {
-								id: detailsFieldIds.firstName,
-								type: 'text',
-								autoComplete: 'given-name',
-								required: true,
-								className: 'mc-public-input',
-								value: details.firstName,
-								'aria-invalid': fieldErrors.first_name
-									? 'true'
-									: 'false',
-								'aria-describedby': fieldErrors.first_name
-									? detailsErrorIds.firstName
-									: undefined,
-								onChange: ( e ) =>
-									setDetails( {
-										...details,
-										firstName: e.target.value,
-									} ),
-							} ),
-							fieldErrors.first_name
-								? createElement(
-										'div',
-										{ id: detailsErrorIds.firstName, className: 'mc-public-field-error' },
-										fieldErrors.first_name
-								  )
-								: null
+						createElement( 'strong', {}, copy.errorSummaryTitle ),
+						errorBanner
+							? createElement( 'p', {}, errorBanner )
+							: null,
+						allFieldErrorMessages.length > 0
+							? createElement(
+									'ul',
+									{},
+									allFieldErrorMessages.map( ( msg, idx ) =>
+										createElement( 'li', { key: idx }, msg )
+									)
+							  )
+							: null
+				  )
+				: null,
+			showHoldBanner
+				? createElement( HoldCountdownBanner, {
+						hold: activeHold,
+						remainingMs,
+						locale,
+						copy,
+						timezoneLabel: resolveTimezoneDisplay(
+							activeHold.siteTimezone
 						),
+						busy: busy || stepState === STEP_STATES.SUBMITTING,
+						onCancel: handleCancelBooking,
+				  } )
+				: null,
+			stepState === STEP_STATES.LOADING
+				? createElement( StepSkeleton, {
+						variant: STEP_STATES.SERVICE_SELECTION,
+						message: copy.loading,
+						isInitial: true,
+				  } )
+				: null,
+			showPendingSkeleton
+				? createElement( StepSkeleton, {
+						variant: pendingStep,
+						message: getSkeletonMessage( pendingStep ),
+						showHoldPlaceholder:
+							pendingStep === STEP_STATES.DETAILS && ! activeHold,
+				  } )
+				: null,
+			! showPendingSkeleton && stepState === STEP_STATES.UNAVAILABLE
+				? createElement(
+						'section',
+						{
+							className: 'mc-public-booking-unavailable',
+							role: 'status',
+						},
+						createElement( 'h2', {}, copy.unavailableTitle ),
 						createElement(
-							'div',
-							{ className: 'mc-public-form-row mc-public-field-last-name' },
-							createElement(
-								'label',
-								{ htmlFor: detailsFieldIds.lastName },
-								`${ copy.lastName } (${ copy.requiredBadge })`
-							),
-							createElement( 'input', {
-								id: detailsFieldIds.lastName,
-								type: 'text',
-								autoComplete: 'family-name',
-								required: true,
-								className: 'mc-public-input',
-								value: details.lastName,
-								'aria-invalid': fieldErrors.last_name
-									? 'true'
-									: 'false',
-								'aria-describedby': fieldErrors.last_name
-									? detailsErrorIds.lastName
-									: undefined,
-								onChange: ( e ) =>
-									setDetails( {
-										...details,
-										lastName: e.target.value,
-									} ),
-							} ),
-							fieldErrors.last_name
-								? createElement(
-										'div',
-										{ id: detailsErrorIds.lastName, className: 'mc-public-field-error' },
-										fieldErrors.last_name
-								  )
-								: null
+							'p',
+							{},
+							unavailableNotice || copy.unavailableDefault
+						)
+				  )
+				: null,
+			! showPendingSkeleton && stepState === STEP_STATES.SERVICE_SELECTION
+				? createElement(
+						'section',
+						{},
+						createElement(
+							'h2',
+							{
+								id: `${ formInstanceId.current }-service-heading`,
+							},
+							copy.chooseServiceTitle
 						),
+						services.length === 0
+							? createElement( 'p', {}, copy.noServices )
+							: createElement(
+									'div',
+									{
+										className: 'mc-public-cards',
+										role: 'group',
+										'aria-labelledby': `${ formInstanceId.current }-service-heading`,
+										'aria-busy': busy,
+									},
+									serviceCards
+							  )
+				  )
+				: null,
+			! showPendingSkeleton && stepState === STEP_STATES.DOCTOR_SELECTION
+				? createElement(
+						'section',
+						{},
 						createElement(
-							'div',
-							{ className: 'mc-public-form-row mc-public-field-age' },
-							createElement(
-								'label',
-								{ htmlFor: detailsFieldIds.age },
-								`${ copy.age } (${ copy.requiredBadge })`
-							),
-							createElement( 'input', {
-								id: detailsFieldIds.age,
-								type: 'text',
-								inputMode: 'numeric',
-								required: true,
-								className: 'mc-public-input',
-								value: details.age,
-								'aria-invalid': fieldErrors.age
-									? 'true'
-									: 'false',
-								'aria-describedby': fieldErrors.age
-									? detailsErrorIds.age
-									: undefined,
-								onChange: ( e ) =>
-									setDetails( {
-										...details,
-										age: e.target.value,
-									} ),
-							} ),
-							fieldErrors.age
-								? createElement(
-										'div',
-										{ id: detailsErrorIds.age, className: 'mc-public-field-error' },
-										fieldErrors.age
-								  )
-								: null
+							'h2',
+							{
+								id: `${ formInstanceId.current }-doctor-heading`,
+							},
+							copy.chooseDoctorTitle
 						),
+						doctors.length === 0
+							? createElement( 'p', {}, copy.noDoctors )
+							: createElement(
+									'div',
+									{
+										className: 'mc-public-cards',
+										role: 'group',
+										'aria-labelledby': `${ formInstanceId.current }-doctor-heading`,
+										'aria-busy': busy,
+									},
+									doctorCards
+							  )
+				  )
+				: null,
+			! showPendingSkeleton && stepState === STEP_STATES.SLOT_SELECTION
+				? createElement(
+						'section',
+						{},
+						createElement( 'h2', {}, copy.chooseSlotTitle ),
+						slotGrid
+							? createElement( BookingSlotGrid, {
+									grid: slotGrid,
+									selectedDate,
+									locale,
+									copy,
+									doctorName: getLocalizedName(
+										selectedDoctor?.names,
+										locale
+									),
+									timezoneLabel: resolveTimezoneDisplay(
+										slotGrid.siteTimezone
+									),
+									busy,
+									onSelectDate: handleSelectDate,
+									onSelectSlot: handleSelectSlot,
+							  } )
+							: null
+				  )
+				: null,
+			! showPendingSkeleton && stepState === STEP_STATES.DETAILS
+				? createElement(
+						'section',
+						{},
+						createElement( 'h2', {}, copy.detailsTitle ),
 						createElement(
-							'div',
-							{ className: 'mc-public-form-row mc-public-field-mobile' },
+							'form',
+							{
+								id: detailsFormId,
+								className: 'mc-public-details-grid',
+								onSubmit: handleDetailsSubmit,
+								noValidate: true,
+							},
 							createElement(
-								'label',
-								{ htmlFor: detailsFieldIds.mobile },
-								`${ copy.mobile } (${ copy.requiredBadge })`
-							),
-							createElement( 'input', {
-								id: detailsFieldIds.mobile,
-								type: 'tel',
-								dir: 'ltr',
-								autoComplete: 'tel',
-								required: true,
-								className: 'mc-public-input',
-								value: details.mobile,
-								'aria-invalid': fieldErrors.mobile
-									? 'true'
-									: 'false',
-								'aria-describedby': [
-									`${ formInstanceId.current }-hint-mobile`,
-									fieldErrors.mobile ? detailsErrorIds.mobile : '',
-								]
-									.filter( Boolean )
-									.join( ' ' ),
-								onChange: ( e ) =>
-									setDetails( {
-										...details,
-										mobile: e.target.value,
-									} ),
-							} ),
-							createElement(
-								'span',
+								'div',
 								{
-									id: `${ formInstanceId.current }-hint-mobile`,
-									className: 'mc-public-field-hint',
+									className:
+										'mc-public-form-row mc-public-field-first-name',
 								},
-								`${ copy.mobileHintPrefix } `,
 								createElement(
-									'bdi',
-									{ dir: 'ltr' },
-									'+989121234567'
+									'label',
+									{ htmlFor: detailsFieldIds.firstName },
+									`${ copy.firstName } (${ copy.requiredBadge })`
 								),
-								` ${ copy.mobileHintOr } `,
-								createElement(
-									'bdi',
-									{ dir: 'ltr' },
-									'09121234567'
-								)
-							),
-							fieldErrors.mobile
-								? createElement(
-										'div',
-										{ id: detailsErrorIds.mobile, className: 'mc-public-field-error' },
-										fieldErrors.mobile
-								  )
-								: null
-						),
-						createElement(
-							'div',
-							{ className: 'mc-public-form-row mc-public-field-gender' },
-							createElement(
-								'label',
-								{ htmlFor: detailsFieldIds.gender },
-								`${ copy.gender } (${ copy.requiredBadge })`
-							),
-							createElement(
-								'select',
-								{
-									id: detailsFieldIds.gender,
-									className: 'mc-public-input',
+								createElement( 'input', {
+									id: detailsFieldIds.firstName,
+									type: 'text',
+									autoComplete: 'given-name',
 									required: true,
-									value: details.gender,
-									'aria-invalid': fieldErrors.gender
+									className: 'mc-public-input',
+									value: details.firstName,
+									'aria-invalid': fieldErrors.first_name
 										? 'true'
 										: 'false',
-									'aria-describedby': fieldErrors.gender
-										? detailsErrorIds.gender
+									'aria-describedby': fieldErrors.first_name
+										? detailsErrorIds.firstName
 										: undefined,
 									onChange: ( e ) =>
 										setDetails( {
 											...details,
-											gender: e.target.value,
+											firstName: e.target.value,
 										} ),
-								},
-								createElement(
-									'option',
-									{ value: '' },
-									copy.genderSelect
-								),
-								createElement(
-									'option',
-									{ value: 'female' },
-									copy.genderFemale
-								),
-								createElement(
-									'option',
-									{ value: 'male' },
-									copy.genderMale
-								)
-							),
-							fieldErrors.gender
-								? createElement(
-										'div',
-										{ id: detailsErrorIds.gender, className: 'mc-public-field-error' },
-										fieldErrors.gender
-								  )
-								: null
-						),
-						Array.isArray( selectedService?.extras )
-							? selectedService.extras.map( ( extra ) =>
-									createElement(
-										'div',
-										{
-											key: extra.key,
-											className: 'mc-public-form-row mc-public-field-extra',
-										},
-										createElement(
-											'label',
+								} ),
+								fieldErrors.first_name
+									? createElement(
+											'div',
 											{
-												htmlFor: `${ formInstanceId.current }-extra-${ extra.key }`,
+												id: detailsErrorIds.firstName,
+												className:
+													'mc-public-field-error',
 											},
-											getLocalizedName(
-												extra.labels,
-												locale
-											),
-											extra.required
-												? ` (${ copy.requiredBadge })`
-												: ` (${ copy.optionalBadge })`
-										),
-						createElement( 'input', {
-							id: `${ formInstanceId.current }-extra-${ extra.key }`,
-							type: 'text',
-							required: extra.required === true,
-							className: 'mc-public-input',
-							'aria-invalid': fieldErrors[
-								`extras.${ extra.key }`
-							]
-								? 'true'
-								: 'false',
-							'aria-describedby': fieldErrors[
-								`extras.${ extra.key }`
-							]
-								? `${ formInstanceId.current }-error-extra-${ extra.key }`
-								: undefined,
-											value:
-												details.extras[ extra.key ] ||
-												'',
-											onChange: ( e ) =>
-												setDetails( {
-													...details,
-													extras: {
-														...details.extras,
-														[ extra.key ]:
-															e.target.value,
-													},
-												} ),
-										} ),
-										fieldErrors[ `extras.${ extra.key }` ]
-											? createElement(
-													'div',
-													{
-														className:
-															'mc-public-field-error',
-														id: `${ formInstanceId.current }-error-extra-${ extra.key }`,
-													},
-													fieldErrors[
-														`extras.${ extra.key }`
-													]
-											  )
-											: null
-									)
-							  )
-							: null,
-					)
-			  )
-			: null,
-		! showPendingSkeleton && stepState === STEP_STATES.TERMS_CAPTCHA
-			? createElement(
-					'section',
-					{ className: 'mc-public-verification-section' },
-					createElement(
-						'h2',
-						{ id: `${ formInstanceId.current }-verification-heading` },
-						copy.termsCaptchaTitle
-					),
-					createElement(
-						'form',
-						{
-							id: termsFormId,
-							className: 'mc-public-verification-form',
-							onSubmit: handleTermsCaptchaSubmit,
-							noValidate: true,
-							'aria-busy': busy,
-						},
-						createElement(
-							'section',
-							{
-								className: 'mc-public-terms-panel',
-								'aria-labelledby': `${ formInstanceId.current }-terms-heading`,
-							},
-							createElement(
-								'h3',
-								{ id: `${ formInstanceId.current }-terms-heading` },
-								copy.termsHeading
+											fieldErrors.first_name
+									  )
+									: null
 							),
 							createElement(
 								'div',
-								{ className: 'mc-public-terms-box', tabIndex: 0 },
-								termsMap[ locale ] || copy.noTermsConfigured
-							)
-						),
-						createElement(
-							'div',
-							{ className: 'mc-public-terms-acceptance' },
-							createElement( 'input', {
-								id: termsCheckboxId,
-								type: 'checkbox',
-								checked: termsAccepted,
-								required: true,
-								'aria-invalid': fieldErrors.terms_accepted
-									? 'true'
-									: 'false',
-								'aria-describedby': fieldErrors.terms_accepted
-									? termsErrorId
-									: undefined,
-								onChange: ( e ) =>
-									setTermsAccepted( e.target.checked ),
-							} ),
-							createElement(
-								'label',
-								{ htmlFor: termsCheckboxId },
-								copy.acceptTerms
-							),
-							fieldErrors.terms_accepted
-								? createElement(
-									'div',
-									{ id: termsErrorId, className: 'mc-public-field-error' },
-									fieldErrors.terms_accepted
-								  )
-								: null
-						),
-						createElement(
-							'section',
-							{
-								className: 'mc-public-captcha-panel',
-								'aria-labelledby': `${ formInstanceId.current }-captcha-instructions`,
-							},
-							createElement(
-								'p',
-								{ id: `${ formInstanceId.current }-captcha-instructions`, className: 'mc-public-captcha-instructions' },
-								copy.captchaPromptLabel
-							),
-							captchaPromptElement,
-							createElement(
-								'button',
 								{
-									type: 'button',
-									className: 'mc-public-btn mc-public-btn-secondary mc-public-captcha-refresh',
-									disabled: busy,
-									onClick: async () => {
-									setBusy( true );
-									clearCaptchaTimer();
-									setRefreshingCaptcha( false );
-									captchaTimerRef.current = window.setTimeout(
-										() => {
-											captchaTimerRef.current = null;
-											if ( mountedRef.current ) {
-												setRefreshingCaptcha( true );
-											}
-										},
-										SKELETON_SHOW_DELAY_MS
-									);
-									try {
-										await loadCaptchaChallenge( locale );
-										setFieldErrors( ( previous ) => {
-											const next = { ...previous };
-											delete next.captcha;
-											return next;
-										} );
-										setErrorBanner( '' );
-									} catch ( err ) {
-										setErrorBanner( err.message || '' );
-										focusErrorSummary();
-									} finally {
-										clearCaptchaTimer();
-										if ( mountedRef.current ) {
-											setRefreshingCaptcha( false );
-											setBusy( false );
-										}
-									}
+									className:
+										'mc-public-form-row mc-public-field-last-name',
 								},
-							},
-							copy.refreshCaptcha
-						),
-						createElement(
-							'div',
-							{ className: 'mc-public-form-row mc-public-captcha-answer-row' },
-							createElement(
-								'label',
-								{ htmlFor: captchaAnswerId },
-								copy.captchaAnswerLabel
+								createElement(
+									'label',
+									{ htmlFor: detailsFieldIds.lastName },
+									`${ copy.lastName } (${ copy.requiredBadge })`
+								),
+								createElement( 'input', {
+									id: detailsFieldIds.lastName,
+									type: 'text',
+									autoComplete: 'family-name',
+									required: true,
+									className: 'mc-public-input',
+									value: details.lastName,
+									'aria-invalid': fieldErrors.last_name
+										? 'true'
+										: 'false',
+									'aria-describedby': fieldErrors.last_name
+										? detailsErrorIds.lastName
+										: undefined,
+									onChange: ( e ) =>
+										setDetails( {
+											...details,
+											lastName: e.target.value,
+										} ),
+								} ),
+								fieldErrors.last_name
+									? createElement(
+											'div',
+											{
+												id: detailsErrorIds.lastName,
+												className:
+													'mc-public-field-error',
+											},
+											fieldErrors.last_name
+									  )
+									: null
 							),
-							createElement( 'input', {
-								id: captchaAnswerId,
-								type: 'text',
-								inputMode: 'numeric',
-								dir: 'ltr',
-								autoComplete: 'off',
-								required: true,
-								className: 'mc-public-input',
-								value: captchaAnswer,
-								'aria-invalid': fieldErrors.captcha ? 'true' : 'false',
-								'aria-describedby': [
-									`${ formInstanceId.current }-captcha-instructions`,
-									captcha ? captchaPromptId : '',
-									fieldErrors.captcha ? captchaErrorId : '',
-								]
-									.filter( Boolean )
-									.join( ' ' ),
-								onChange: ( e ) =>
-									setCaptchaAnswer( e.target.value ),
-							} ),
-							fieldErrors.captcha
-								? createElement(
-									'div',
-									{ id: captchaErrorId, className: 'mc-public-field-error' },
-									fieldErrors.captcha
+							createElement(
+								'div',
+								{
+									className:
+										'mc-public-form-row mc-public-field-age',
+								},
+								createElement(
+									'label',
+									{ htmlFor: detailsFieldIds.age },
+									`${ copy.age } (${ copy.requiredBadge })`
+								),
+								createElement( 'input', {
+									id: detailsFieldIds.age,
+									type: 'text',
+									inputMode: 'numeric',
+									required: true,
+									className: 'mc-public-input',
+									value: details.age,
+									'aria-invalid': fieldErrors.age
+										? 'true'
+										: 'false',
+									'aria-describedby': fieldErrors.age
+										? detailsErrorIds.age
+										: undefined,
+									onChange: ( e ) =>
+										setDetails( {
+											...details,
+											age: e.target.value,
+										} ),
+								} ),
+								fieldErrors.age
+									? createElement(
+											'div',
+											{
+												id: detailsErrorIds.age,
+												className:
+													'mc-public-field-error',
+											},
+											fieldErrors.age
+									  )
+									: null
+							),
+							createElement(
+								'div',
+								{
+									className:
+										'mc-public-form-row mc-public-field-mobile',
+								},
+								createElement(
+									'label',
+									{ htmlFor: detailsFieldIds.mobile },
+									`${ copy.mobile } (${ copy.requiredBadge })`
+								),
+								createElement( 'input', {
+									id: detailsFieldIds.mobile,
+									type: 'tel',
+									dir: 'ltr',
+									autoComplete: 'tel',
+									required: true,
+									className: 'mc-public-input',
+									value: details.mobile,
+									'aria-invalid': fieldErrors.mobile
+										? 'true'
+										: 'false',
+									'aria-describedby': [
+										`${ formInstanceId.current }-hint-mobile`,
+										fieldErrors.mobile
+											? detailsErrorIds.mobile
+											: '',
+									]
+										.filter( Boolean )
+										.join( ' ' ),
+									onChange: ( e ) =>
+										setDetails( {
+											...details,
+											mobile: e.target.value,
+										} ),
+								} ),
+								createElement(
+									'span',
+									{
+										id: `${ formInstanceId.current }-hint-mobile`,
+										className: 'mc-public-field-hint',
+									},
+									`${ copy.mobileHintPrefix } `,
+									createElement(
+										'bdi',
+										{ dir: 'ltr' },
+										'+989121234567'
+									),
+									` ${ copy.mobileHintOr } `,
+									createElement(
+										'bdi',
+										{ dir: 'ltr' },
+										'09121234567'
+									)
+								),
+								fieldErrors.mobile
+									? createElement(
+											'div',
+											{
+												id: detailsErrorIds.mobile,
+												className:
+													'mc-public-field-error',
+											},
+											fieldErrors.mobile
+									  )
+									: null
+							),
+							createElement(
+								'div',
+								{
+									className:
+										'mc-public-form-row mc-public-field-gender',
+								},
+								createElement(
+									'label',
+									{ htmlFor: detailsFieldIds.gender },
+									`${ copy.gender } (${ copy.requiredBadge })`
+								),
+								createElement(
+									'select',
+									{
+										id: detailsFieldIds.gender,
+										className: 'mc-public-input',
+										required: true,
+										value: details.gender,
+										'aria-invalid': fieldErrors.gender
+											? 'true'
+											: 'false',
+										'aria-describedby': fieldErrors.gender
+											? detailsErrorIds.gender
+											: undefined,
+										onChange: ( e ) =>
+											setDetails( {
+												...details,
+												gender: e.target.value,
+											} ),
+									},
+									createElement(
+										'option',
+										{ value: '' },
+										copy.genderSelect
+									),
+									createElement(
+										'option',
+										{ value: 'female' },
+										copy.genderFemale
+									),
+									createElement(
+										'option',
+										{ value: 'male' },
+										copy.genderMale
+									)
+								),
+								fieldErrors.gender
+									? createElement(
+											'div',
+											{
+												id: detailsErrorIds.gender,
+												className:
+													'mc-public-field-error',
+											},
+											fieldErrors.gender
+									  )
+									: null
+							),
+							Array.isArray( selectedService?.extras )
+								? selectedService.extras.map( ( extra ) =>
+										createElement(
+											'div',
+											{
+												key: extra.key,
+												className:
+													'mc-public-form-row mc-public-field-extra',
+											},
+											createElement(
+												'label',
+												{
+													htmlFor: `${ formInstanceId.current }-extra-${ extra.key }`,
+												},
+												getLocalizedName(
+													extra.labels,
+													locale
+												),
+												extra.required
+													? ` (${ copy.requiredBadge })`
+													: ` (${ copy.optionalBadge })`
+											),
+											createElement( 'input', {
+												id: `${ formInstanceId.current }-extra-${ extra.key }`,
+												type: 'text',
+												required:
+													extra.required === true,
+												className: 'mc-public-input',
+												'aria-invalid': fieldErrors[
+													`extras.${ extra.key }`
+												]
+													? 'true'
+													: 'false',
+												'aria-describedby': fieldErrors[
+													`extras.${ extra.key }`
+												]
+													? `${ formInstanceId.current }-error-extra-${ extra.key }`
+													: undefined,
+												value:
+													details.extras[
+														extra.key
+													] || '',
+												onChange: ( e ) =>
+													setDetails( {
+														...details,
+														extras: {
+															...details.extras,
+															[ extra.key ]:
+																e.target.value,
+														},
+													} ),
+											} ),
+											fieldErrors[
+												`extras.${ extra.key }`
+											]
+												? createElement(
+														'div',
+														{
+															className:
+																'mc-public-field-error',
+															id: `${ formInstanceId.current }-error-extra-${ extra.key }`,
+														},
+														fieldErrors[
+															`extras.${ extra.key }`
+														]
+												  )
+												: null
+										)
 								  )
 								: null
 						)
-					)
-			)
-			)
-			: null,
-		! showPendingSkeleton &&
-			( stepState === STEP_STATES.SUMMARY ||
-				stepState === STEP_STATES.SUBMITTING )
-			? createElement(
-					'section',
-					{ className: 'mc-public-summary-section' },
-					createElement( 'h2', {}, copy.summaryTitle ),
-					createElement( 'p', {}, copy.summaryHint ),
-					createElement(
-						'div',
-						{ className: 'mc-public-summary-cards' },
-						renderSummaryCard( copy.summaryService, [ { key: 'service', label: copy.summaryService, value: getLocalizedName( selectedService?.names, locale ) } ], copy.editService, handleEditService ),
-						renderSummaryCard( copy.summaryDoctor, [ { key: 'doctor', label: copy.summaryDoctor, value: getLocalizedName( selectedDoctor?.names, locale ) } ], copy.editDoctor, handleEditDoctor ),
-						renderSummaryCard( copy.summaryAppointment, [
-							{ key: 'date', label: copy.summaryDate, value: formatCalendarDateWithWeekday( activeHold?.localDate, locale ) },
-							{ key: 'time', label: copy.summaryTime, value: formatTime24h( activeHold?.localStartTime, locale ) },
-							{ key: 'timezone', label: copy.summaryTimezone, value: resolveTimezoneDisplay( activeHold?.siteTimezone || siteTimezone ) },
-						], copy.editAppointment, handleChangeSlot ),
-						renderSummaryCard( copy.summaryPatient, patientSummaryItems, copy.editPatient, handleEditPatient )
-					)
-				)
-			: null,
-		! showPendingSkeleton &&
-			( stepState === STEP_STATES.BOOKED ||
-				stepState === STEP_STATES.BOOKED_NEEDS_REVIEW )
-			? createElement(
-					'section',
-					{
-						className: 'mc-public-outcome mc-public-outcome-booked',
-						role: 'status',
-					},
-					createElement( 'h2', {}, copy.bookedTitle ),
-					createElement( 'p', {}, copy.bookedMessage ),
-			  )
-			: null,
-		! showPendingSkeleton && stepState === STEP_STATES.SLOT_LOST
-			? createElement(
-					'section',
-					{
-						className: 'mc-public-outcome mc-public-outcome-lost',
-						role: 'alert',
-					},
-					createElement( 'h2', {}, copy.slotLostTitle ),
-					createElement( 'p', {}, copy.slotLostMessage ),
-			  )
-			: null,
-		! showPendingSkeleton && stepState === STEP_STATES.RETRY
-			? createElement(
-					'section',
-					{
-						className: 'mc-public-outcome mc-public-outcome-retry',
-						role: 'alert',
-					},
-					createElement( 'h2', {}, copy.retryTitle ),
-					createElement( 'p', {}, copy.retryMessage ),
-			  )
-			: null
+				  )
+				: null,
+			! showPendingSkeleton && stepState === STEP_STATES.TERMS_CAPTCHA
+				? createElement(
+						'section',
+						{ className: 'mc-public-verification-section' },
+						createElement(
+							'h2',
+							{
+								id: `${ formInstanceId.current }-verification-heading`,
+							},
+							copy.termsCaptchaTitle
+						),
+						createElement(
+							'form',
+							{
+								id: termsFormId,
+								className: 'mc-public-verification-form',
+								onSubmit: handleTermsCaptchaSubmit,
+								noValidate: true,
+								'aria-busy': busy,
+							},
+							createElement(
+								'section',
+								{
+									className: 'mc-public-terms-panel',
+									'aria-labelledby': `${ formInstanceId.current }-terms-heading`,
+								},
+								createElement(
+									'h3',
+									{
+										id: `${ formInstanceId.current }-terms-heading`,
+									},
+									copy.termsHeading
+								),
+								createElement(
+									'div',
+									{
+										className: 'mc-public-terms-box',
+										tabIndex: 0,
+									},
+									termsMap[ locale ] || copy.noTermsConfigured
+								)
+							),
+							createElement(
+								'div',
+								{ className: 'mc-public-terms-acceptance' },
+								createElement( 'input', {
+									id: termsCheckboxId,
+									type: 'checkbox',
+									checked: termsAccepted,
+									required: true,
+									'aria-invalid': fieldErrors.terms_accepted
+										? 'true'
+										: 'false',
+									'aria-describedby':
+										fieldErrors.terms_accepted
+											? termsErrorId
+											: undefined,
+									onChange: ( e ) =>
+										setTermsAccepted( e.target.checked ),
+								} ),
+								createElement(
+									'label',
+									{ htmlFor: termsCheckboxId },
+									copy.acceptTerms
+								),
+								fieldErrors.terms_accepted
+									? createElement(
+											'div',
+											{
+												id: termsErrorId,
+												className:
+													'mc-public-field-error',
+											},
+											fieldErrors.terms_accepted
+									  )
+									: null
+							),
+							createElement(
+								'section',
+								{
+									className: 'mc-public-captcha-panel',
+									'aria-labelledby': `${ formInstanceId.current }-captcha-instructions`,
+								},
+								createElement(
+									'p',
+									{
+										id: `${ formInstanceId.current }-captcha-instructions`,
+										className:
+											'mc-public-captcha-instructions',
+									},
+									copy.captchaPromptLabel
+								),
+								captchaPromptElement,
+								createElement(
+									'button',
+									{
+										type: 'button',
+										className:
+											'mc-public-btn mc-public-btn-secondary mc-public-captcha-refresh',
+										disabled: busy,
+										onClick: async () => {
+											setBusy( true );
+											clearCaptchaTimer();
+											setRefreshingCaptcha( false );
+											captchaTimerRef.current =
+												window.setTimeout( () => {
+													captchaTimerRef.current =
+														null;
+													if ( mountedRef.current ) {
+														setRefreshingCaptcha(
+															true
+														);
+													}
+												}, SKELETON_SHOW_DELAY_MS );
+											try {
+												await loadCaptchaChallenge(
+													locale
+												);
+												setFieldErrors(
+													( previous ) => {
+														const next = {
+															...previous,
+														};
+														delete next.captcha;
+														return next;
+													}
+												);
+												setErrorBanner( '' );
+											} catch ( err ) {
+												setErrorBanner(
+													err.message || ''
+												);
+												focusErrorSummary();
+											} finally {
+												clearCaptchaTimer();
+												if ( mountedRef.current ) {
+													setRefreshingCaptcha(
+														false
+													);
+													setBusy( false );
+												}
+											}
+										},
+									},
+									copy.refreshCaptcha
+								),
+								createElement(
+									'div',
+									{
+										className:
+											'mc-public-form-row mc-public-captcha-answer-row',
+									},
+									createElement(
+										'label',
+										{ htmlFor: captchaAnswerId },
+										copy.captchaAnswerLabel
+									),
+									createElement( 'input', {
+										id: captchaAnswerId,
+										type: 'text',
+										inputMode: 'numeric',
+										dir: 'ltr',
+										autoComplete: 'off',
+										required: true,
+										className: 'mc-public-input',
+										value: captchaAnswer,
+										'aria-invalid': fieldErrors.captcha
+											? 'true'
+											: 'false',
+										'aria-describedby': [
+											`${ formInstanceId.current }-captcha-instructions`,
+											captcha ? captchaPromptId : '',
+											fieldErrors.captcha
+												? captchaErrorId
+												: '',
+										]
+											.filter( Boolean )
+											.join( ' ' ),
+										onChange: ( e ) =>
+											setCaptchaAnswer( e.target.value ),
+									} ),
+									fieldErrors.captcha
+										? createElement(
+												'div',
+												{
+													id: captchaErrorId,
+													className:
+														'mc-public-field-error',
+												},
+												fieldErrors.captcha
+										  )
+										: null
+								)
+							)
+						)
+				  )
+				: null,
+			! showPendingSkeleton &&
+				( stepState === STEP_STATES.SUMMARY ||
+					stepState === STEP_STATES.SUBMITTING )
+				? createElement(
+						'section',
+						{ className: 'mc-public-summary-section' },
+						createElement( 'h2', {}, copy.summaryTitle ),
+						createElement( 'p', {}, copy.summaryHint ),
+						createElement(
+							'div',
+							{ className: 'mc-public-summary-cards' },
+							renderSummaryCard(
+								copy.summaryService,
+								[
+									{
+										key: 'service',
+										label: copy.summaryService,
+										value: getLocalizedName(
+											selectedService?.names,
+											locale
+										),
+									},
+								],
+								copy.editService,
+								handleEditService
+							),
+							renderSummaryCard(
+								copy.summaryDoctor,
+								[
+									{
+										key: 'doctor',
+										label: copy.summaryDoctor,
+										value: getLocalizedName(
+											selectedDoctor?.names,
+											locale
+										),
+									},
+								],
+								copy.editDoctor,
+								handleEditDoctor
+							),
+							renderSummaryCard(
+								copy.summaryAppointment,
+								[
+									{
+										key: 'date',
+										label: copy.summaryDate,
+										value: formatCalendarDateWithWeekday(
+											activeHold?.localDate,
+											locale
+										),
+									},
+									{
+										key: 'time',
+										label: copy.summaryTime,
+										value: formatTime24h(
+											activeHold?.localStartTime,
+											locale
+										),
+									},
+									{
+										key: 'timezone',
+										label: copy.summaryTimezone,
+										value: resolveTimezoneDisplay(
+											activeHold?.siteTimezone ||
+												siteTimezone
+										),
+									},
+								],
+								copy.editAppointment,
+								handleChangeSlot
+							),
+							renderSummaryCard(
+								copy.summaryPatient,
+								patientSummaryItems,
+								copy.editPatient,
+								handleEditPatient
+							)
+						)
+				  )
+				: null,
+			! showPendingSkeleton &&
+				( stepState === STEP_STATES.BOOKED ||
+					stepState === STEP_STATES.BOOKED_NEEDS_REVIEW )
+				? createElement(
+						'section',
+						{
+							className:
+								'mc-public-outcome mc-public-outcome-booked',
+							role: 'status',
+						},
+						createElement( 'h2', {}, copy.bookedTitle ),
+						createElement( 'p', {}, copy.bookedMessage )
+				  )
+				: null,
+			! showPendingSkeleton && stepState === STEP_STATES.SLOT_LOST
+				? createElement(
+						'section',
+						{
+							className:
+								'mc-public-outcome mc-public-outcome-lost',
+							role: 'alert',
+						},
+						createElement( 'h2', {}, copy.slotLostTitle ),
+						createElement( 'p', {}, copy.slotLostMessage )
+				  )
+				: null,
+			! showPendingSkeleton && stepState === STEP_STATES.RETRY
+				? createElement(
+						'section',
+						{
+							className:
+								'mc-public-outcome mc-public-outcome-retry',
+							role: 'alert',
+						},
+						createElement( 'h2', {}, copy.retryTitle ),
+						createElement( 'p', {}, copy.retryMessage )
+				  )
+				: null
 		),
 		renderFooter()
 	);

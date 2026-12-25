@@ -204,7 +204,7 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 			$this->assertTrue( $delegated_invoked );
 			$this->assertTrue( $plugin->lifecycle()->is_active() );
 
-			$this->assertSame( 1, (int) get_option( VersionedInstallChecker::SCHEMA_VERSION_OPTION ) );
+			$this->assertSame( 2, (int) get_option( VersionedInstallChecker::SCHEMA_VERSION_OPTION ) );
 			foreach ( NonSecretConfig::allowed_table_suffixes() as $suffix ) {
 				$table = $wpdb->prefix . $suffix;
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Allowlisted test table name derived from $wpdb->prefix.
@@ -214,8 +214,8 @@ final class PluginLifecycleTest extends WP_UnitTestCase {
 
 			$ledger_table = $wpdb->prefix . 'mc_schema_migrations';
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Allowlisted table name derived from $wpdb->prefix.
-			$ledger_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$ledger_table}` WHERE version = 1" );
-			$this->assertSame( 1, $ledger_count );
+			$ledger_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$ledger_table}` WHERE version IN (1, 2)" );
+			$this->assertSame( 2, $ledger_count );
 
 			$field_map_table = $wpdb->prefix . 'mc_didar_field_map';
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Allowlisted table name derived from $wpdb->prefix.

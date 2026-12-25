@@ -51,7 +51,7 @@ final class TimezoneLabelResolver {
 			$active_locale = $target_wp_locale ?? $current_locale;
 			self::ensure_continents_cities_loaded( $active_locale );
 
-			// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText,WordPress.WP.I18n.TextDomainMismatch -- Reuses WordPress core's continents-cities timezone catalog dynamically.
+			// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText,WordPress.WP.I18n.TextDomainMismatch,WordPress.WP.I18n.LowLevelTranslationFunction -- Reuses WordPress core's continents-cities timezone catalog dynamically.
 			$translated = (string) translate( $city, 'continents-cities' );
 
 			return '' !== trim( $translated ) ? $translated : $city;

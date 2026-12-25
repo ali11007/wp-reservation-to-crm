@@ -338,23 +338,23 @@ describe( 'Public Guided Booking UI (IMP-037)', () => {
 
 		// Submit invalid age -> stays on details, shows accessible error summary.
 		await changeInputValue(
-			container.querySelector( '#mc-field-first-name' ),
+			container.querySelector( '[id$="-field-first-name"]' ),
 			'Sara'
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-last-name' ),
+			container.querySelector( '[id$="-field-last-name"]' ),
 			'Ahmadi'
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-mobile' ),
+			container.querySelector( '[id$="-field-mobile"]' ),
 			'+989121234567'
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-age' ),
+			container.querySelector( '[id$="-field-age"]' ),
 			'12'
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-gender' ),
+			container.querySelector( '[id$="-field-gender"]' ),
 			'female'
 		);
 		await submitForm( container );
@@ -364,7 +364,7 @@ describe( 'Public Guided Booking UI (IMP-037)', () => {
 
 		// Fix age -> advance to terms & CAPTCHA.
 		await changeInputValue(
-			container.querySelector( '#mc-field-age' ),
+			container.querySelector( '[id$="-field-age"]' ),
 			'30'
 		);
 		await submitForm( container );
@@ -382,7 +382,7 @@ describe( 'Public Guided Booking UI (IMP-037)', () => {
 			true
 		);
 		await changeInputValue(
-			container.querySelector( '#mc-field-captcha-answer' ),
+			container.querySelector( '[id$="-captcha-answer"]' ),
 			'17'
 		);
 		await submitForm( container );
@@ -534,41 +534,32 @@ describe( 'Public Guided Booking UI (IMP-037)', () => {
 			container.querySelector( '.mc-public-slot-selectable' ).textContent
 		).toBe( '۱۰:۰۰' );
 
-		// Switch to Arabic (RTL Gregorian Monday-first).
-		await act( async () => {
-			const select = container.querySelector(
-				'#mc-public-locale-select'
-			);
-			const desc = Object.getOwnPropertyDescriptor(
-				window.HTMLSelectElement.prototype,
-				'value'
-			);
-			desc.set.call( select, 'ar' );
-			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		// Mount Arabic (RTL Gregorian Monday-first) — locale is authoritative from shortcode prop.
+		await mountApp( {
+			initialLocale: 'ar',
+			storageKey: 'test_locale_key_ar',
 		} );
-		await flushPromises();
-
-		expect( wrapper.getAttribute( 'dir' ) ).toBe( 'rtl' );
+		const arWrapper = container.querySelector( '.mc-public-booking-root' );
+		expect( arWrapper.getAttribute( 'dir' ) ).toBe( 'rtl' );
+		expect(
+			container.querySelector( '#mc-public-locale-select' )
+		).toBeNull();
+		await clickElement( container.querySelector( '.mc-public-card-btn' ) );
+		await clickElement( container.querySelector( '.mc-public-card-btn' ) );
 		const arHeaders = Array.from(
 			container.querySelectorAll( '.mc-public-calendar-table th' )
 		).map( ( th ) => th.textContent );
 		expect( arHeaders[ 0 ] ).toBe( 'الاثنين' );
 
-		// Switch to English (LTR Gregorian Monday-first and ASCII 24h times).
-		await act( async () => {
-			const select = container.querySelector(
-				'#mc-public-locale-select'
-			);
-			const desc = Object.getOwnPropertyDescriptor(
-				window.HTMLSelectElement.prototype,
-				'value'
-			);
-			desc.set.call( select, 'en' );
-			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		// Mount English (LTR Gregorian Monday-first and ASCII 24h times).
+		await mountApp( {
+			initialLocale: 'en',
+			storageKey: 'test_locale_key_en',
 		} );
-		await flushPromises();
-
-		expect( wrapper.getAttribute( 'dir' ) ).toBe( 'ltr' );
+		const enWrapper = container.querySelector( '.mc-public-booking-root' );
+		expect( enWrapper.getAttribute( 'dir' ) ).toBe( 'ltr' );
+		await clickElement( container.querySelector( '.mc-public-card-btn' ) );
+		await clickElement( container.querySelector( '.mc-public-card-btn' ) );
 		const enHeaders = Array.from(
 			container.querySelectorAll( '.mc-public-calendar-table th' )
 		).map( ( th ) => th.textContent );
@@ -601,23 +592,23 @@ describe( 'Public Guided Booking UI (IMP-037)', () => {
 				container.querySelector( '.mc-public-slot-selectable' )
 			);
 			await changeInputValue(
-				container.querySelector( '#mc-field-first-name' ),
+				container.querySelector( '[id$="-field-first-name"]' ),
 				'Sara'
 			);
 			await changeInputValue(
-				container.querySelector( '#mc-field-last-name' ),
+				container.querySelector( '[id$="-field-last-name"]' ),
 				'Ahmadi'
 			);
 			await changeInputValue(
-				container.querySelector( '#mc-field-mobile' ),
+				container.querySelector( '[id$="-field-mobile"]' ),
 				'+989121234567'
 			);
 			await changeInputValue(
-				container.querySelector( '#mc-field-age' ),
+				container.querySelector( '[id$="-field-age"]' ),
 				'30'
 			);
 			await changeInputValue(
-				container.querySelector( '#mc-field-gender' ),
+				container.querySelector( '[id$="-field-gender"]' ),
 				'female'
 			);
 			await submitForm( container );
@@ -626,7 +617,7 @@ describe( 'Public Guided Booking UI (IMP-037)', () => {
 				true
 			);
 			await changeInputValue(
-				container.querySelector( '#mc-field-captcha-answer' ),
+				container.querySelector( '[id$="-captcha-answer"]' ),
 				'17'
 			);
 			await submitForm( container );

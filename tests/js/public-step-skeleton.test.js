@@ -325,12 +325,6 @@ describe( 'Public booking step-matched skeleton loading', () => {
 		expect( getRootEl().getAttribute( 'data-step-state' ) ).toBe(
 			STEP_STATES.DOCTOR_SELECTION
 		);
-		// Pre-existing React warning from footerActions() missing key prop (intentionally left untouched).
-		expect( console ).toHaveErrored();
-		// eslint-disable-next-line no-console
-		expect( console.error.mock.calls[ 0 ][ 0 ] ).toContain(
-			'unique "key" prop'
-		);
 	} );
 
 	test( 'slow transitions (>=150ms) show step-matched skeletons while preserving data-step-state', async () => {

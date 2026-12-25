@@ -159,10 +159,19 @@ export const buildCalendarMonths = ( horizonDates, locale ) => {
 		}
 
 		const cells = Array.from(
-			{ length: Math.max( 0, weekdayOrder.indexOf( getGregorianDayOfWeek( firstDate ) ) ) },
+			{
+				length: Math.max(
+					0,
+					weekdayOrder.indexOf( getGregorianDayOfWeek( firstDate ) )
+				),
+			},
 			() => null
 		);
-		for ( let date = firstDate; date <= lastDate; date = shiftIsoDate( date, 1 ) ) {
+		for (
+			let date = firstDate;
+			date <= lastDate;
+			date = shiftIsoDate( date, 1 )
+		) {
 			cells.push( date );
 		}
 		while ( cells.length % 7 !== 0 ) {
@@ -176,7 +185,9 @@ export const buildCalendarMonths = ( horizonDates, locale ) => {
 
 		return {
 			key,
-			label: monthFormatter.format( new Date( `${ seedDate }T12:00:00Z` ) ),
+			label: monthFormatter.format(
+				new Date( `${ seedDate }T12:00:00Z` )
+			),
 			weeks,
 		};
 	} );
